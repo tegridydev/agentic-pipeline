@@ -1,0 +1,10 @@
+{
+  "local-primary": {
+    "protocol": "ollama",
+    "base_url": "http://127.0.0.1:11434",
+    "model": "smollm2:135m",
+    "external": false,
+    "tools": false,
+    "structured": true
+  }
+}

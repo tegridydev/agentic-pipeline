@@ -1,0 +1,55 @@
+{
+  "id": "profile",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/people.csv"
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null
+    },
+    {
+      "id": "profile",
+      "kind": "profile",
+      "depends_on": [
+        "input"
+      ],
+      "config": {},
+      "retries": 0,
+      "timeout": 120,
+      "when": null
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "profile"
+      ],
+      "config": {
+        "path": "output/profile.json"
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null
+    }
+  ],
+  "version": 2,
+  "limits": {
+    "concurrency": 4,
+    "max_records": 1000000,
+    "max_bytes": 134217728,
+    "timeout": 600,
+    "model_requests": 50,
+    "tool_calls": 50,
+    "context_chars": 32000,
+    "output_tokens": 1024,
+    "provider_concurrency": 2
+  },
+  "local_only": true,
+  "cache": false,
+  "on_error": "stop"
+}

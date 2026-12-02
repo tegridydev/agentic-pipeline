@@ -1,0 +1,18 @@
+[project]
+name = "agentic-pipeline"
+version = "0.9.10"
+description = "A lightweight local data and agent workflow engine"
+readme = "README.md"
+requires-python = ">=3.12,<3.16"
+license = {text = "MIT"}
+dependencies = []
+[project.urls]
+Repository = "https://github.com/tegridydev/agentic-pipeline"
+Issues = "https://github.com/tegridydev/agentic-pipeline/issues"
+
+[tool.uv]
+package = false
+required-version = ">=0.13.10"
+python-downloads = "never"
+[tool.pytest.ini_options]
+pythonpath = ["src"]

@@ -1,0 +1,53 @@
+{
+  "version": 2,
+  "id": "parallel-filter",
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "config": {
+        "path": "examples/datasets/people.csv"
+      }
+    },
+    {
+      "id": "brisbane",
+      "kind": "filter",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "field": "city",
+        "equals": "Brisbane"
+      }
+    },
+    {
+      "id": "sydney",
+      "kind": "filter",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "field": "city",
+        "equals": "Sydney"
+      }
+    },
+    {
+      "id": "merge",
+      "kind": "merge",
+      "depends_on": [
+        "brisbane",
+        "sydney"
+      ]
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "merge"
+      ],
+      "config": {
+        "path": "output/parallel.json"
+      }
+    }
+  ]
+}

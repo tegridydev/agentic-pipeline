@@ -1,0 +1,22 @@
+version = 2
+id = "inline-example"
+
+[[nodes]]
+id = "load"
+kind = "input"
+[nodes.config]
+format = "inline"
+text = "First line\nSecond line"
+
+[[nodes]]
+id = "normalise"
+kind = "normalise"
+depends_on = ["load"]
+batch_size = 1
+
+[[nodes]]
+id = "write"
+kind = "output"
+depends_on = ["normalise"]
+[nodes.config]
+path = "output/inline.jsonl"

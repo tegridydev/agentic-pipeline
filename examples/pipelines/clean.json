@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "id": "dataset-cleaner",
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "config": {
+        "path": "examples/datasets/people.csv"
+      }
+    },
+    {
+      "id": "clean",
+      "kind": "normalise",
+      "depends_on": [
+        "load"
+      ]
+    },
+    {
+      "id": "unique",
+      "kind": "deduplicate",
+      "depends_on": [
+        "clean"
+      ]
+    },
+    {
+      "id": "check",
+      "kind": "validate",
+      "depends_on": [
+        "unique"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "city"
+          ]
+        }
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "check"
+      ],
+      "config": {
+        "path": "output/people.jsonl"
+      }
+    }
+  ]
+}

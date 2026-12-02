@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#181825">
+  <title>Pipeline Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to workspace</a>
+  <header class="topbar">
+    <div class="brand"><button id="nav-toggle" class="icon-button" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="true"></button><span class="brand-mark" id="brand-mark" aria-hidden="true"></span><span class="brand-name">Pipeline <small>Studio</small></span></div>
+    <div class="topbar-title" id="page-title">Overview</div>
+    <div class="topbar-status"><span id="connection" class="status-chip pending" role="status">Connecting…</span><span id="runtime-badge" class="status-chip">Local workspace</span></div>
+  </header>
+  <aside class="sidebar" id="sidebar"><nav id="nav" aria-label="Workspace"></nav><div class="sidebar-foot"><span class="workspace-mark" id="workspace-mark" aria-hidden="true"></span><div><strong>Local workspace</strong><small>Single-user · v0.9.10</small></div></div></aside>
+  <button id="nav-scrim" class="nav-scrim" type="button" aria-label="Close navigation" hidden></button>
+  <main id="main" tabindex="-1" aria-label="Workspace content"><div class="loading-view"><span class="loading-dot"></span> Initialising workspace…</div></main>
+  <footer><span id="message" role="status">Ready</span><span id="draft-state" role="status">No draft</span><span id="summary"></span></footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

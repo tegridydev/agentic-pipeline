@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "id": "local-extraction",
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "config": {
+        "path": "examples/datasets/people.csv"
+      }
+    },
+    {
+      "id": "extract",
+      "kind": "agent",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Extract the name and city. Return only the requested JSON fields.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "city"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 3,
+        "repairs": 1
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "extract"
+      ],
+      "config": {
+        "path": "output/extracted.jsonl"
+      }
+    }
+  ]
+}

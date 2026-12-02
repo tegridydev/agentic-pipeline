@@ -1,0 +1,9 @@
+{
+  "id": "batch-recovery",
+  "version": 2,
+  "nodes": [
+    {"id":"load", "kind":"input", "config":{"format":"inline", "records":[{"n":"1"},{"n":"invalid"},{"n":"3"}]}},
+    {"id":"cast", "kind":"cast", "depends_on":["load"], "batch_size":2, "record_errors":"quarantine", "config":{"types":{"n":"integer"}}},
+    {"id":"write", "kind":"output", "depends_on":["cast"], "config":{"path":"output/batch-recovery.jsonl"}}
+  ]
+}

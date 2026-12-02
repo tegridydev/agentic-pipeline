@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "id": "approval-demo",
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "config": {
+        "path": "examples/datasets/people.csv"
+      }
+    },
+    {
+      "id": "review",
+      "kind": "approval",
+      "depends_on": [
+        "load"
+      ]
+    },
+    {
+      "id": "write",
+      "kind": "output",
+      "depends_on": [
+        "review"
+      ],
+      "config": {
+        "path": "output/approved.jsonl"
+      }
+    }
+  ]
+}

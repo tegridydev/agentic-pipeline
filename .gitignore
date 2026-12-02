@@ -1,0 +1,46 @@
+# Private workspace data
+/.pipeline/
+/input/
+/output/
+/pipelines/
+/models.json
+/storage.json
+
+# Local environment and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# Python and test output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+/build/
+/dist/
+
+# Frontend development
+node_modules/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Approved local Python runtime
+/.agentic-runtime/

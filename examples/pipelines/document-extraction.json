@@ -1,0 +1,149 @@
+{
+  "id": "document-extraction",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/tickets.txt"
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null,
+      "batch_size": 0,
+      "record_errors": "stop",
+      "record_retries": 0,
+      "max_failed_records": 100,
+      "input_schema": null,
+      "output_schema": null
+    },
+    {
+      "id": "chunks",
+      "kind": "chunk",
+      "depends_on": [
+        "input"
+      ],
+      "config": {
+        "size": 2000,
+        "overlap": 100
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null,
+      "batch_size": 0,
+      "record_errors": "stop",
+      "record_retries": 0,
+      "max_failed_records": 100,
+      "input_schema": null,
+      "output_schema": null
+    },
+    {
+      "id": "extract",
+      "kind": "agent",
+      "depends_on": [
+        "chunks"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Extract explicit facts from the input. Do not invent missing data.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 4,
+        "repairs": 1,
+        "tools": []
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null,
+      "batch_size": 0,
+      "record_errors": "stop",
+      "record_retries": 0,
+      "max_failed_records": 100,
+      "input_schema": null,
+      "output_schema": null
+    },
+    {
+      "id": "validate",
+      "kind": "validate",
+      "depends_on": [
+        "extract"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null,
+      "batch_size": 0,
+      "record_errors": "stop",
+      "record_retries": 0,
+      "max_failed_records": 100,
+      "input_schema": null,
+      "output_schema": null
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "validate"
+      ],
+      "config": {
+        "path": "output/document-extraction.jsonl"
+      },
+      "retries": 0,
+      "timeout": 120,
+      "when": null,
+      "batch_size": 0,
+      "record_errors": "stop",
+      "record_retries": 0,
+      "max_failed_records": 100,
+      "input_schema": null,
+      "output_schema": null
+    }
+  ],
+  "version": 2,
+  "limits": {
+    "concurrency": 4,
+    "max_records": 1000000,
+    "max_bytes": 134217728,
+    "timeout": 600,
+    "model_requests": 50,
+    "tool_calls": 50,
+    "context_chars": 32000,
+    "output_tokens": 1024,
+    "provider_concurrency": 2,
+    "total_records": 100000000,
+    "total_bytes": 8589934592,
+    "total_tokens": 0,
+    "total_retries": 1000
+  },
+  "local_only": true,
+  "cache": false,
+  "on_error": "stop"
+}
