@@ -29,7 +29,7 @@ class Response(io.BytesIO):
 def test_release_pins():
     assert m.VERSION == '0.40.19'
     assert len(m.ASSETS) == 6
-    assert all(m.DIGEST.fullmatch(v[1]) for v in m.ASSETS.values())
+    assert all(m.hex_digest(v[1]) for v in m.ASSETS.values())
 
 
 @pytest.mark.parametrize('name', ['../escape', '/absolute', 'a/../../escape', 'a\\b', 'CON', 'x:stream', '.env', 'a/./b'])

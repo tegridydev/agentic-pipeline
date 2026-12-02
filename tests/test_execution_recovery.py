@@ -122,6 +122,7 @@ asyncio.run(e.run(Pipeline.parse(json.loads((root/'definition.json').read_text()
             async def chat(self,*args,**kwargs): return {'message':{'content':'{"text":"fixture response"}'}}
         self.e.register_provider('mock',Fixture()); (self.root/'text.txt').write_text('invoice payment\nserver error\n')
         for kind in TEMPLATE_NAMES:
+            if kind in {'data-quality-audit','event-severity-summary','latency-statistics','support-ticket-triage','meeting-action-items'}: continue  # covered with typed fixtures in test_specialised_templates.py
             model='mock' if kind in AI_TEMPLATES else 'tiny-classifier'; p=pipeline_template(kind,'text.txt',f'output/{kind}.jsonl',model,query='invoice'); r=await self.e.run(p); self.assertEqual(r['status'],'completed',kind)
     async def test_offline_audit_and_sbom(self):
         from agentic_pipeline.audit import offline_audit,sbom

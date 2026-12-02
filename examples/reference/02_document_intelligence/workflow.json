@@ -1,0 +1,86 @@
+{
+  "version": 2,
+  "id": "document-intelligence",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "document.docx"
+      }
+    },
+    {
+      "id": "label",
+      "kind": "agent",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "model": "tiny-classifier",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "enum": [
+                "billing",
+                "general",
+                "technical"
+              ]
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "objective": "Classify the supplied text as billing, technical or general based on its content; return the label only.",
+        "iterations": 3,
+        "repairs": 1,
+        "tools": []
+      }
+    },
+    {
+      "id": "check",
+      "kind": "validate",
+      "depends_on": [
+        "label"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "enum": [
+                "billing",
+                "general",
+                "technical"
+              ]
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "check"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

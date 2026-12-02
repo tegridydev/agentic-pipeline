@@ -3,6 +3,7 @@
 An empty project dependency list is not a security certification. Audit the actual
 interpreter environment (including optional database drivers) when requested.
 """
+from .validation_primitives import package_name
 import importlib.metadata as metadata
 import json,platform,urllib.request,urllib.error
 from .providers import NoRedirect
@@ -58,7 +59,7 @@ def offline_audit(snapshot):
     Ranges are deliberately unresolved, never silently interpreted as clean.
     """
     import re
-    norm=lambda x:re.sub(r'[-_.]+','-',x).lower()
+    norm=package_name
     if not isinstance(snapshot,list): raise ConfigError('Expected list of OSV records')
     result=audit(); result['offline_snapshot']='user-supplied; freshness and authenticity unverified'; unresolved=[]
     by_name={}

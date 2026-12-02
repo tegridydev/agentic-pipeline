@@ -74,6 +74,30 @@ class HTTPTests(unittest.TestCase):
     def plan(self):return self.api('POST','/plan',{'source':{'format':'inline','records':[{'name':' A '},{'name':'A'}]},'objective':'Clean and deduplicate','destination':'output/result.jsonl'})
     def test_host_origin_token_and_asset_boundary(self):
         self.assertEqual(self.req('GET','/api/v1/nodes',auth=False)[0],401);self.assertEqual(self.req('GET','/api/v1/nodes',headers={'Host':'evil.test'})[0],403);self.assertEqual(self.req('POST','/api/v1/storage',DEFAULT,headers={'Origin':'https://evil.test'})[0],403);self.assertEqual(self.req('GET','/models.json')[0],404);self.assertEqual(self.req('GET','/')[0],200);self.assertEqual(self.req('GET','/app.js')[0],200)
+    def test_specialised_template_catalogue_and_plan(self):
+        choices=self.api('GET','/nodes')['objectives']
+        cases={'Audit dataset quality':{'name':'Ada'},'Summarise event severity':{'severity':'ERROR'},'Calculate latency statistics':{'latency_ms':12},'Triage support tickets':{'ticket_id':'T-1','text':'Cannot sign in'},'Extract meeting actions':{'meeting_id':'M-1','text':'No actions'}}
+        # A configured loopback provider is enough for graph validation; no inference is requested.
+        (self.root/'models.json').write_text(json.dumps({'local-primary':{'base_url':'http://127.0.0.1:11434','model':'fixture','external':False,'structured':True}}))
+        for objective,row in cases.items():
+            self.assertIn(objective,choices)
+            draft=self.api('POST','/plan',{'source':{'format':'inline','records':[row]},'objective':objective,'destination':'output/result.jsonl','model':'local-primary'})
+            self.assertTrue(draft['pipeline']['local_only'])
+            self.assertEqual(len(draft['positions']),len(draft['pipeline']['nodes']))
+            self.api('POST','/validate',{'pipeline':draft['pipeline']})
+    def test_intelligence_catalogue_and_plan(self):
+        from agentic_pipeline.intelligence.catalog import SPECS
+        choices=self.api('GET','/nodes')['objectives']
+        (self.root/'models.json').write_text(json.dumps({'local-primary':{'base_url':'http://127.0.0.1:11434','model':'fixture','external':False,'structured':True}}))
+        for spec in SPECS.values():
+            self.assertIn(spec.title,choices)
+            source=self.root/'input/intelligence.jsonl'
+            source.write_text(json.dumps(spec.sample)+'\n')
+            draft=self.api('POST','/plan',{'source':{'path':'input/intelligence.jsonl'},'objective':spec.title,'destination':'output/result.jsonl','model':'local-primary'})
+            self.assertTrue(draft['pipeline']['local_only'])
+            self.assertEqual(len(draft['positions']),len(draft['pipeline']['nodes']))
+            self.api('POST','/validate',{'pipeline':draft['pipeline']})
+        self.assertEqual(self.req('POST','/api/v1/plan',{'source':{'format':'inline','records':[{}]},'objective':spec.title,'destination':'output/result.jsonl','model':'local-primary'})[0],400)
     def test_workflow_save_validate_execute_preview(self):
         d=self.plan();self.api('POST','/validate',{'pipeline':d['pipeline']});self.api('POST','/workflows',{'name':'demo',**d});self.assertEqual(self.api('GET','/workflows'),['demo']);self.assertEqual(self.api('GET','/workflows/demo'),d);self.api('POST','/run',{'pipeline':d['pipeline']});deadline=time.monotonic()+10
         while self.server.service.status()['busy'] and time.monotonic()<deadline:time.sleep(.02)

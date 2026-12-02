@@ -65,7 +65,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Synthesize the provided sources; distinguish evidence and uncertainty. Answer this question using supplied evidence only and identify evidence offsets: invoice",
+        "objective": "Answer the research question using supplied sources only. Compare relevant evidence across sources, preserve disagreement and distinguish reported results from interpretation. Cite available source identifiers, record numbers or verbatim excerpts; say when the supplied evidence cannot answer the question. Answer the following configured question. Cite source_record and exact excerpts from the retrieved record; do not invent character offsets when unavailable. Question: invoice",
         "schema": {
           "type": "object",
           "properties": {

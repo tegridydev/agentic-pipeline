@@ -1,5 +1,6 @@
 """Offline-first, repeatable workspace setup and explicit local model discovery."""
 from __future__ import annotations
+from .durability import publish_new
 import asyncio
 import os
 import platform
@@ -70,7 +71,13 @@ def health(root: Path) -> dict:
             fts = False
     check('Full-text search', fts, 'FTS5 available' if fts else 'Native lexical retrieval remains available', True)
     assets = Path(__file__).with_name('web')
-    check('Studio assets', all((assets / f).is_file() and (assets / f).stat().st_size > 0 for f in ('index.html','app.js','graph.js','style.css','favicon.svg')), 'Bundled frontend; Node.js not required')
+    from .asset_integrity import REQUIRED
+    check('Studio assets', all((assets / f).is_file() and (assets / f).stat().st_size > 0 for f in REQUIRED), 'Bundled frontend; Node.js not required')
+    # A local receipt detects accidental bundled asset changes, not malicious
+    # changes to both the assets and receipt. It is not a compiler attestation.
+    from .asset_integrity import check_assets
+    asset_report = check_assets(assets)
+    check('Studio asset integrity', asset_report['passed'], asset_report['detail'])
     try:
         for folder in ('input','output','pipelines'):
             p = safe_path(root, folder)
@@ -120,7 +127,7 @@ def create_json_once(path: Path, value: dict) -> bool:
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as f:
             f.write(canonical(value)+'\n'); f.flush(); os.fsync(f.fileno())
-        try: os.link(temp, path)
+        try: publish_new(temp, path)
         except FileExistsError: return False
         return True
     finally: Path(temp).unlink(missing_ok=True)

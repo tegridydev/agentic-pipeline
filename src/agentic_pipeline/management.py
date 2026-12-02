@@ -1,5 +1,6 @@
 """Read-only run analysis and explicitly scoped maintenance operations."""
 from __future__ import annotations
+from .durability import publish_new
 import time
 from .contracts import PipelineError, parse_json, integer
 
@@ -55,6 +56,6 @@ def export_dead_letters(store,rid,relative,node=None):
             for row in store.dead_letters(rid,node):
                 f.write(canonical(parse_json(row['record']))+'\n'); count+=1
             f.flush(); os.fsync(f.fileno())
-        os.link(name,target)
+        publish_new(name,target)
     finally: Path(name).unlink(missing_ok=True)
     return {'path':relative,'records':count,'note':'Original rejected records; review and use as input in a new run.'}

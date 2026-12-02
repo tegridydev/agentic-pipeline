@@ -4,8 +4,9 @@
 agentic.py               single source checkout entry point
 pyproject.toml, uv.lock  empty default runtime dependency graph
 src/agentic_pipeline/    Python application + packaged web assets
-frontend/src/            strict TypeScript sources
-frontend/tests/          pure graph tests + optional offline browser fixture
+frontend/src/            strict TypeScript modules
+frontend/styles/         ordered CSS source modules
+frontend/tests/          graph tests + optional offline/live browser fixture
 examples/                synthetic datasets and example workflows
 benchmarks/              current standalone benchmarks
 tests/                  subsystem-based Python regression suites
@@ -21,6 +22,8 @@ python -m pytest -q
 python -m compileall -q src tests
 # From repository root, with a reviewed TypeScript compiler:
 tsc -p frontend/tsconfig.json
+python tools/build_styles.py
+python tools/frontend_receipt.py --write
 node --test frontend/tests/*.test.mjs
 python benchmarks/lean.py
 python benchmarks/run.py --records 100000
@@ -35,3 +38,15 @@ Workflow contract version 2, journal schema 2 and versioned BLOB embedding encod
 All production changes require focused tests. Keep code and compiled frontend in sync. Maintain docs by responsibility, not by release-numbered copies. Keep generated caches, environments, output, model weights and secrets outside source archives.
 
 See [setup](setup.md) for the runtime bootstrap, native capability checks, optional online audit and maintainer lockfile and dependency review procedure. The isolated Python cache is private local state and must never be committed.
+
+## Unified verification and packaging
+
+See [publication](publication.md) for the source release process. After changing bundled Studio assets, explicitly regenerate the local integrity receipt with `python tools/frontend_receipt.py --write` and review the diff. This is an integrity receipt, not proof of reviewed compiler provenance. Use the verification harness for reproducibility checks.
+
+## Module organisation
+
+Use [repository navigation](repository-map.md) for ownership and extension paths. `templates.py` remains the public facade. `template_library/` contains classic and established advanced templates; `intelligence/` contains shared domain contracts, native graph generation, adapters, audits and reports. Run `python examples/intelligence/generate_examples.py` only when intentionally regenerating tracked sample graphs. The quick verification runner includes focused test suites.
+
+The CLI dispatches through `commands/`; `terminal_ui/` contains the console and feature menus sharing one `Session`. `processing/` contains the format-specific readers, extended transform contracts, analytics, joins and export code. Existing imports remain available through `cli.py`, `terminal.py` and `processors.py`. See [modularity and acceptance](modularity.md).
+
+Studio modules live in `studio/` and `frontend/src/`. Add exact HTTP routes to the registry in `studio/router.py`, retain authentication and request validation in `studio/handler.py`, and keep state ownership in `StudioService`. When adding a runtime JS module, explicitly update the fixed `REQUIRED` inventory in `asset_integrity.py` and regenerate the receipt. The server does not serve arbitrary directories or source files.

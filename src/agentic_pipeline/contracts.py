@@ -2,7 +2,8 @@
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from typing import Any
-import json, re, math
+import json, math
+from .validation_primitives import identifier
 from pathlib import Path
 
 class PipelineError(Exception): pass
@@ -10,6 +11,7 @@ class ConfigError(PipelineError): pass
 class Denied(PipelineError): pass
 class BudgetError(PipelineError): pass
 class TransientError(PipelineError): pass
+class RecordLimitError(PipelineError): pass
 class ApprovalRequired(PipelineError): pass
 class PauseRequested(PipelineError): pass
 
@@ -35,8 +37,28 @@ _DECODER=json.JSONDecoder(object_pairs_hook=_pairs,parse_constant=_invalid_numbe
 _ENCODER=json.JSONEncoder(ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',', ':'))
 
 def parse_json(text: str) -> Any:
-    try: return _DECODER.decode(text)
+    try:
+        value = _DECODER.decode(text)
+        # JSON permits escaped lone surrogates but our UTF-8 artifact format cannot.
+        if "\\u" in text or (not text.isascii() and any(0xD800 <= ord(c) <= 0xDFFF for c in text)):
+            _check_unicode(value)
+        return value
     except RecursionError: raise ConfigError('JSON nesting limit exceeded') from None
+
+def _check_unicode(value: Any) -> None:
+    if isinstance(value, str):
+        try:
+            value.encode('utf-8')
+        except UnicodeEncodeError:
+            raise ConfigError('JSON contains an isolated Unicode surrogate') from None
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _check_unicode(key)
+            _check_unicode(item)
+    elif isinstance(value, list):
+        for item in value:
+            _check_unicode(item)
+
 
 def load_json(path: Path, limit: int = 1_000_000) -> Any:
     with path.open('rb') as f: raw = f.read(limit + 1)
@@ -48,7 +70,7 @@ def integer(value, name, low, high):
     return value
 
 def ident(value):
-    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}', value): raise ConfigError('Invalid identifier')
+    if not identifier(value): raise ConfigError('Invalid identifier')
     return value
 
 def fields(raw, allowed):

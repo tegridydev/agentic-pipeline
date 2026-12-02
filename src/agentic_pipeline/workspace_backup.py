@@ -4,7 +4,8 @@ Stop all writers first. This is not a live distributed snapshot or executable
 runtime backup. The manifest detects corruption, not malicious substitution.
 """
 from pathlib import Path
-import hashlib, os, shutil, sqlite3, tempfile, re, time, unicodedata
+import hashlib, os, shutil, sqlite3, tempfile, time, unicodedata
+from .validation_primitives import hex_digest
 from contextlib import closing
 from .contracts import ConfigError, Denied, canonical, parse_json
 from .security import safe_path, open_input, defensive_sqlite
@@ -78,7 +79,7 @@ def verify_snapshot(root, entries):
                 refs.add(parse_json(row[0])['digest'])
         for row in db.execute('SELECT sources FROM nodes'): refs.update(parse_json(row[0]))
         for digest in refs:
-            if not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest): raise Denied('Invalid snapshot artifact reference')
+            if not hex_digest(digest): raise Denied('Invalid snapshot artifact reference')
             name='.pipeline/blobs/'+digest
             if name not in entries or entries[name]['sha256']!=digest: raise Denied('Missing or corrupt referenced artifact')
 
@@ -121,7 +122,7 @@ def restore(source,target):
         key=unicodedata.normalize('NFC',name).casefold()
         if key in seen: raise Denied('Case-colliding snapshot paths')
         seen.add(key)
-        if not isinstance(expected,dict) or set(expected)!={'sha256','size'} or not isinstance(expected['sha256'],str) or not re.fullmatch(r'[0-9a-f]{64}',expected['sha256']) or type(expected['size']) is not int or not 0<=expected['size']<=2**63-1: raise Denied('Invalid snapshot file metadata')
+        if not isinstance(expected,dict) or set(expected)!={'sha256','size'} or not hex_digest(expected['sha256']) or type(expected['size']) is not int or not 0<=expected['size']<=2**63-1: raise Denied('Invalid snapshot file metadata')
         total+=expected['size']
     if any('/'.join(key.split('/')[:i]) in seen for key in seen for i in range(1,len(key.split('/')))): raise Denied('Snapshot file/directory collision')
     if total>shutil.disk_usage(target.parent).free: raise Denied('Insufficient disk for snapshot restoration')

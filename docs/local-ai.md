@@ -139,3 +139,7 @@ Install requires an interactive terminal and plan approval. Both commands keep t
 
 
 Actual runtime archives, real model inference and cross-platform installation remain unverified. See [verification](verification.md).
+
+## Intelligence templates
+
+Choose a reviewed local instruction-following model that passes structured-output probes for the ten intelligence workflows. Each case normally uses two calls. The mock benchmark is not a capability test for a real model. See [intelligence](intelligence.md).

@@ -1,0 +1,198 @@
+{
+  "version": 2,
+  "id": "grounded-qa-factory",
+  "local_only": true,
+  "cache": false,
+  "on_error": "stop",
+  "limits": {
+    "concurrency": 2,
+    "max_records": 1000,
+    "max_bytes": 33554432,
+    "timeout": 86400,
+    "model_requests": 6000,
+    "tool_calls": 0,
+    "context_chars": 64000,
+    "output_tokens": 1024,
+    "provider_concurrency": 1,
+    "total_records": 30000,
+    "total_bytes": 536870912,
+    "total_tokens": 0,
+    "total_retries": 0
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/grounded-qa-factory.jsonl"
+      }
+    },
+    {
+      "id": "check-input",
+      "kind": "validate",
+      "depends_on": [
+        "input"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "passage": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000
+            }
+          },
+          "required": [
+            "case_id",
+            "passage"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "generate-qa",
+      "kind": "agent",
+      "depends_on": [
+        "check-input"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: generate-qa. Generate one useful, self-contained extractive question and answer about the passage. Copy case_id. Prefer a substantive stated fact rather than an incidental word; make the question specific enough to have one supported answer. The answer must be a contiguous exact substring of the quote, and the quote must be copied verbatim from the passage with enough context to establish the answer. Avoid external facts, hidden assumptions, trick questions and unsupported synthesis. Do not include the answer in the question.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "case_id",
+            "question",
+            "answer",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "packet",
+      "kind": "join",
+      "depends_on": [
+        "check-input",
+        "generate-qa"
+      ],
+      "config": {
+        "left_key": "case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "challenge-qa",
+      "kind": "agent",
+      "depends_on": [
+        "packet"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: challenge-qa. Assess the proposed question and answer in right against the original passage in left, not just the candidate quote. Copy left.case_id. Verify exact quote and answer grounding, uniqueness of the answer, question clarity, usefulness and absence of external assumptions. Pass only when all checks succeed; revise for a correctable ambiguity or wording problem; reject fabricated evidence, an unsupported answer or unusable question. Give a concise rationale citing the concrete issue. Do not generate a replacement.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "revise",
+                "reject"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "case_id",
+            "verdict",
+            "rationale"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "flatten-packet",
+      "kind": "flatten",
+      "depends_on": [
+        "packet"
+      ],
+      "config": {}
+    },
+    {
+      "id": "candidate-report",
+      "kind": "join",
+      "depends_on": [
+        "flatten-packet",
+        "challenge-qa"
+      ],
+      "config": {
+        "left_key": "left.case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "candidate-report"
+      ],
+      "config": {
+        "path": "output/grounded-qa-factory.jsonl"
+      }
+    }
+  ]
+}

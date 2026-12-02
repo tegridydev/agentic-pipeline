@@ -26,7 +26,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Enrich records only using the supplied evidence. Use only information already present in the record; no external lookup.",
+        "objective": "Derive useful attributes from the provided record only. Retain the distinction between original values and derived interpretations. Do not invent missing contact details, identifiers or external facts; mark uncertainty where relevant. Use only information already present in the record; no external lookup.",
         "schema": {
           "type": "object",
           "properties": {

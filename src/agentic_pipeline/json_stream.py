@@ -6,7 +6,7 @@ JSON document is still one logical record. Artifact publication remains atomic.
 from __future__ import annotations
 import json
 from typing import Iterator, TextIO, Any
-from .contracts import _DECODER, parse_json, ConfigError, BudgetError
+from .contracts import _DECODER, _check_unicode, parse_json, ConfigError, BudgetError
 
 
 def records(stream: TextIO, *, max_chars: int, chunk_size: int = 65536) -> Iterator[Any]:
@@ -83,7 +83,9 @@ def records(stream: TextIO, *, max_chars: int, chunk_size: int = 65536) -> Itera
             except RecursionError:
                 raise ConfigError('JSON nesting limit exceeded') from None
             read_more(size)
-            size = min(size*2, 4*1024**2)
+            size = min(size*2, max_chars+1)
+        if "\\u" in buffer[pos:end]:
+            _check_unicode(value)
         pos = end
         skip_space()
         if pos == len(buffer) or buffer[pos] not in ',]':

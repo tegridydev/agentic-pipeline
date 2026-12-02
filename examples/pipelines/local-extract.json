@@ -17,7 +17,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Extract the name and city. Return only the requested JSON fields.",
+        "objective": "Extract the explicit name and city from the current record. Copy the values without correcting spelling, inferring location or adding details. Use an empty string for an absent field. Return exactly name and city.",
         "schema": {
           "type": "object",
           "properties": {

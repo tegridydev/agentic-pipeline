@@ -15,7 +15,7 @@ If the runtime fails, run `python agentic.py runtime-setup --plan` and review th
 python agentic.py
 ```
 
-The terminal opens the numbered menu after setup. Choose 2 to run a sample workflow directly, or choose 1 to launch Studio. Studio prints a private session URL. Open the exact URL on the same computer. Keep the terminal open and do not share the session token. A forwarded browser URL is intentionally unsupported. Setup creates missing files and keeps existing configuration.
+The terminal opens the numbered menu after setup. Choose 2 to run a sample workflow directly, or choose 1 to launch Studio. Studio prints a loopback URL and a separate session key. Open the URL on the same computer and paste the key into the sign-in form. Keep the terminal open and do not share the session token. A forwarded browser URL is intentionally unsupported. Setup creates missing files and keeps existing configuration.
 
 ## 2. First offline workflow
 
@@ -40,3 +40,7 @@ If something fails, report OS/version, CPU/RAM, `uv --version`, `python agentic.
 
 
 Use a fresh workspace with this baseline. Verify the sample, restart, snapshot/restore and local AI before using real data. See [verification](verification.md) for outstanding release gates.
+
+## Intelligence regression and campaign tests
+
+Run `python -m pytest -q tests/test_intelligence.py tests/test_intelligence_adapters.py`. The campaign benchmark `python benchmarks/intelligence.py --cases 500` exercises all ten real native graphs using synthetic mock replies. Independently evaluate real-model quality, source validity, context limits and native performance before production use.

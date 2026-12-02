@@ -12,7 +12,7 @@ import hashlib
 import os
 from pathlib import Path
 import platform
-import re
+from .validation_primitives import hex_digest
 import secrets
 import shutil
 import signal
@@ -58,7 +58,6 @@ URL = f'http://127.0.0.1:{PORT}'
 def connection_name(tag, digest):
     return 'managed-' + tag.replace(':', '-') + '-' + digest[:8]
 CHUNK = 1024 * 1024
-DIGEST = re.compile(r'[0-9a-f]{64}')
 DOWNLOAD_HOSTS = {'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'}
 
 
@@ -128,7 +127,7 @@ def manifest(tag):
     layers = [doc.get('config'), *doc['layers']]
     size = 0
     for layer in layers:
-        if not isinstance(layer, dict) or not isinstance(layer.get('digest'), str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', layer['digest']) or type(layer.get('size')) is not int or not 0 <= layer['size'] <= MAX_MODEL or layer.get('urls'):
+        if not isinstance(layer, dict) or not isinstance(layer.get('digest'), str) or not (layer['digest'].startswith('sha256:') and hex_digest(layer['digest'][7:])) or type(layer.get('size')) is not int or not 0 <= layer['size'] <= MAX_MODEL or layer.get('urls'):
             raise Denied('Unsupported model layer')
         size += layer['size']
     if not any(l.get('mediaType') == 'application/vnd.ollama.image.model' and l['size'] > 0 for l in doc['layers']) or not 0 < size <= MAX_MODEL:
@@ -513,7 +512,7 @@ class Manager:
         _cancel(self.cancel)
         # A capability test never executes a real tool or grants workflow permissions.
         name = connection_name(plan['tag'], plan['model_digest'])
-        from .cli import models
+        from .application import models
         current = models(self.root).get(name)
         if current is None and not embed:
             self._progress('Testing synthetic tool calling')
@@ -561,7 +560,7 @@ class Manager:
                 self._dirs()
                 plan = _read_json(self.home / 'active.json')
                 asset, digest = platform_asset()
-                if plan.get('asset') != asset or plan.get('runtime_digest') != digest or plan.get('runtime_version') != VERSION or plan.get('tag') not in {r[0] for r in CATALOGUE} or not isinstance(plan.get('model_digest'), str) or not DIGEST.fullmatch(plan['model_digest']):
+                if plan.get('asset') != asset or plan.get('runtime_digest') != digest or plan.get('runtime_version') != VERSION or plan.get('tag') not in {r[0] for r in CATALOGUE} or not isinstance(plan.get('model_digest'), str) or not hex_digest(plan['model_digest']):
                     raise Denied('Saved installation is not compatible with the reviewed runtime pin')
             else:
                 plan = self.plan_data

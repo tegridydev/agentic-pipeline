@@ -27,7 +27,7 @@ Install and audit the `redis` client in your own environment. Configure a loopba
 
 ## Artifacts and embedding cache
 
-Completed nodes retain content-addressed JSONL artifacts and lineage. SHA-256, record count and size checks are retained. The journal indexes artifact digest expressions; history/events have bounded queries. Cache eviction removes descriptors, not historical blob files. Orphan discovery is advisory, not automated deletion.
+Completed nodes retain content-addressed JSONL artifacts and lineage. SHA-256, record count and size checks are retained. The journal indexes artifact digest expressions; history/events have bounded queries. Cache eviction removes descriptors, not historical blob files. Orphan discovery remains advisory. An explicit offline maintenance command is available; see below.
 
 `hybrid_retrieve` ranks up to 256 candidates using lexical overlap and cosine similarity. Each record is limited to 8,000 characters and the collection to 2 MiB (or the lower pipeline limit); embeddings are requested in batches of eight. With `persist_embeddings: true`, only digest-pinned native Ollama models qualify. Cache keys include model configuration and text. Up to 2,048 entries / 32 MiB payload are retained. `APV` version 1 stores exact little-endian Float64 values; `APJ` version 1 stores canonical JSON bytes for integer-containing vectors to preserve exact numeric types and values. Both are tagged BLOBs, validated on read. Query embedding still requires live inference. There is no global vector index.
 
@@ -41,3 +41,35 @@ python agentic.py --root /path/snapshot workspace restore /path/restored --offli
 ```
 
 Snapshots preserve inputs, outputs, workflows, local journal, artifacts, JSON memory, drafts, preferences and model/storage configurations. They exclude external databases, volatile RAM, OS credentials, inference binaries and weights. Restore verifies lengths, hashes, path collisions, journal schema/integrity and artifact references. Backups are unencrypted and unauthenticated; trust the source.
+
+## Offline storage maintenance (v0.10.1)
+
+```sh
+python agentic.py --root /path/workspace storage report --warn-bytes 1073741824
+python agentic.py --root /path/workspace storage reclaim
+# Stop Studio, automation, SDK/CLI processes and all other workspace users.
+# Back up first and review the dry-run plan. Only then opt into deletion:
+python agentic.py --root /path/workspace storage reclaim --apply --offline-confirm
+```
+
+Reports separate referenced blobs, unreferenced blobs, partial writes, unknown files, unsafe entries, journal file bytes and free volume space. Byte counts are logical file lengths, not exact allocated filesystem blocks. `--warn-bytes` is an advisory threshold for blob and journal bytes combined, not an enforcement quota or total workspace measurement. Candidate lists are bounded (`--limit`, 1–1000, default 100); `--min-age` is seconds, minimum and default 86400 (24 hours). Newer, partial and unknown files are never deleted.
+
+Reclamation is manual, not scheduled. It retains every journal node artifact, lineage source, batch checkpoint and SQLite cache descriptor regardless of run status. Applying requires explicit offline confirmation, a dedicated journal connection, no pending/running executions, complete references and SQLite/disabled cache. A SQLite write reservation fences normal journal writers during the operation; this does not stop arbitrary SDK processes or filesystem changes. Do not use it on a live workspace. Candidates must be regular single-link, locally owned (POSIX) files whose SHA-256 matches the filename. The selected batch is checked before deletion. Filesystem deletion is not transactional; if interrupted, inspect a fresh report and restore from your backup if required. Old interrupted executions must be resolved using the appropriate engine version first. No historical run or memory is pruned, and external cache inventory is not inferred.
+
+## Completed checkpoint retirement (v0.10.2)
+
+Checkpoint chunks intentionally remain referenced after successful execution. If you no longer need their individual descriptors, explicitly retire them after the run has been completed for at least 24 hours:
+
+```sh
+python agentic.py storage retire-checkpoints
+# Stop every workspace user, back up the entire workspace, and review the plan.
+python agentic.py storage retire-checkpoints --apply --offline-confirm
+python agentic.py storage reclaim
+python agentic.py storage reclaim --apply --offline-confirm
+```
+
+Retirement verifies every selected checkpoint, the completed artifact and their ordered concatenated SHA-256, size and record count. It atomically removes only selected batch journal references and records a retirement event. It retains final node artifacts, lineage, the original batch commit events and dead letters. Paused, failed, interrupted and completed-with-errors runs are excluded. This is irreversible without a backup and intentionally removes per-batch descriptors from old successful runs; it is never automatic. No files are deleted by retirement itself. The normal orphan reclaim command must be separately reviewed and applied. Shared artifacts remain protected, and the existing 24-hour minimum age, cache constraints and offline confirmation still apply. `potential_orphan_bytes` is a logical estimate, not physical allocation or a guarantee of immediate reclaim eligibility.
+
+## Intelligence campaigns
+
+Prepared JSONL shards and manifests live in `output/intelligence-prepared/`; candidate exports live in `output/intelligence/`. The normal execution journal and artifact store retain run data. Campaign manifests record input and definition hashes; keep them alongside results. Storage retirement/reclamation is separate from removing exported campaign files. See [intelligence](intelligence.md).

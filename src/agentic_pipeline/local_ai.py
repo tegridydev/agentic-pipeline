@@ -7,7 +7,7 @@ import asyncio
 import ctypes
 import os
 import platform
-import re
+from .validation_primitives import hex_digest
 import shutil
 import sys
 from pathlib import Path
@@ -174,7 +174,7 @@ async def pull_ollama(tag, *, expected_digest, approved=False):
     No cryptographic publisher attestation and no automatic connection activation.
     """
     if approved is not True or tag not in {row[0] for row in CATALOGUE}: raise Denied('Select a catalogue model and explicitly approve the network download')
-    if not isinstance(expected_digest,str) or not re.fullmatch(r'[0-9a-f]{64}',expected_digest): raise ConfigError('Full independently obtained expected manifest SHA-256 required')
+    if not hex_digest(expected_digest): raise ConfigError('Full independently obtained expected manifest SHA-256 required')
     model=local_config('ollama',tag,expected_digest=expected_digest,require_local_model=True)
     provider=OllamaNative(model,timeout=1800)
     raw=await asyncio.to_thread(provider._request,'/api/pull',{'model':tag,'stream':False})

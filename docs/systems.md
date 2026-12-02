@@ -32,4 +32,8 @@ Existing files are baselined at creation. Folder observations are not an OS subs
 
 ## Scope boundary
 
-Feature freeze: retain the Studio and CLI, single-user SQLite journal, local artifacts, managed Ollama, manual connections and current workflow capabilities. Distributed execution, multi-user accounts, cron/webhooks, additional managed runtimes, persistent indexed knowledge bases, general model routing and expanded plugin infrastructure are outside this baseline. See [verification](verification.md) for required acceptance gates.
+Retain the Studio and CLI, single-user SQLite journal, local artifacts, managed Ollama, manual connections and current workflow capabilities. Distributed execution, multi-user accounts, cron/webhooks, additional managed runtimes, persistent indexed knowledge bases, general model routing and expanded plugin infrastructure are outside this baseline. See [verification](verification.md) for required acceptance gates.
+
+## Intelligence suite
+
+Ten new native graphs use bounded specialist and reviewer calls and mechanical audit helpers. Local preparation, candidate reporting and approval-gated transformations reuse the existing engine. This is not a persistent indexed knowledge base or distributed execution system. See [intelligence](intelligence.md).

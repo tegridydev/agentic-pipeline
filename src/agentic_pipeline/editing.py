@@ -1,4 +1,5 @@
 """Workflow editing and model configuration operations."""
+from .durability import publish_new, sync_directory
 from pathlib import Path
 import json,os,tempfile
 from .contracts import Pipeline,PipelineError,parse_json
@@ -11,7 +12,7 @@ def save_definition(root,relative,raw,engine):
     fd,name=tempfile.mkstemp(dir=path.parent,prefix='.draft-')
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as f: json.dump(p.snapshot(),f,indent=2); f.flush(); os.fsync(f.fileno())
-        os.link(name,path) # refuse overwrite
+        publish_new(name,path) # refuse overwrite
     finally: Path(name).unlink(missing_ok=True)
     return order
 
@@ -64,6 +65,8 @@ def save_model(root,name,raw,*,replace=False):
     fd,temp=tempfile.mkstemp(dir=root,prefix='.model-config-')
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as f: json.dump(models,f,indent=2); f.flush(); os.fsync(f.fileno())
-        if path.exists(): os.replace(temp,path)
-        else: os.link(temp,path)
+        if path.exists():
+            os.replace(temp,path)
+            sync_directory(path.parent)
+        else: publish_new(temp,path)
     finally: Path(temp).unlink(missing_ok=True)

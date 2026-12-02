@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "id": "data-migration",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "legacy.csv"
+      }
+    },
+    {
+      "id": "rename",
+      "kind": "rename",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "mapping": {
+          "legacy_id": "id"
+        }
+      }
+    },
+    {
+      "id": "cast",
+      "kind": "cast",
+      "depends_on": [
+        "rename"
+      ],
+      "config": {
+        "types": {
+          "id": "integer"
+        }
+      },
+      "batch_size": 2,
+      "record_errors": "quarantine"
+    },
+    {
+      "id": "select",
+      "kind": "select",
+      "depends_on": [
+        "cast"
+      ],
+      "config": {
+        "fields": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "select"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

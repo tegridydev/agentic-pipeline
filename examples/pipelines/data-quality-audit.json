@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "id": "data-quality-audit",
+  "local_only": true,
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/data-quality-audit.jsonl"
+      }
+    },
+    {
+      "id": "raw-profile",
+      "kind": "profile",
+      "depends_on": [
+        "input"
+      ],
+      "config": {}
+    },
+    {
+      "id": "raw-report",
+      "kind": "rename",
+      "depends_on": [
+        "raw-profile"
+      ],
+      "config": {
+        "mapping": {
+          "records": "raw_records",
+          "fields": "raw_fields"
+        }
+      }
+    },
+    {
+      "id": "normalise",
+      "kind": "normalise",
+      "depends_on": [
+        "input"
+      ],
+      "config": {}
+    },
+    {
+      "id": "unique",
+      "kind": "deduplicate",
+      "depends_on": [
+        "normalise"
+      ],
+      "config": {}
+    },
+    {
+      "id": "clean-profile",
+      "kind": "profile",
+      "depends_on": [
+        "unique"
+      ],
+      "config": {}
+    },
+    {
+      "id": "clean-report",
+      "kind": "rename",
+      "depends_on": [
+        "clean-profile"
+      ],
+      "config": {
+        "mapping": {
+          "records": "unique_records",
+          "fields": "unique_fields"
+        }
+      }
+    },
+    {
+      "id": "audit",
+      "kind": "bundle",
+      "depends_on": [
+        "raw-report",
+        "clean-report"
+      ],
+      "config": {
+        "max_items": 2
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "audit"
+      ],
+      "config": {
+        "path": "output/data-quality-audit.jsonl"
+      }
+    }
+  ]
+}

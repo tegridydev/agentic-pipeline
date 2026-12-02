@@ -1,0 +1,5 @@
+{"severity": "INFO", "message": "Request accepted"}
+{"severity": " ERROR ", "message": "Synthetic request failed"}
+{"severity": "ERROR", "message": "Retry failed"}
+{"severity": "WARN", "message": "Slow request"}
+{"severity": "ERROR", "message": "Service unavailable"}

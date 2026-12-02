@@ -1,12 +1,16 @@
 """Objective-first planning and editable graph operations. No model-generated code."""
+from .durability import publish_new
 from copy import deepcopy
 from graphlib import TopologicalSorter, CycleError
 from pathlib import Path
 from .contracts import Pipeline, ConfigError, ident
 from .templates import pipeline_template, TEXT_SCHEMA, TEMPLATE_NAMES
 from .processors import OUTPUTS
+from .intelligence.catalog import SPECS
 
-OBJECTIVES = {'Clean and deduplicate':'clean','Profile data':'profile','Convert format':'convert','Fingerprint records':'hash','Classify records':'classify','Extract information':'document-extraction','Analyse with agents':'multi-agent-analysis','Research synthesis':'research-synthesis','Enrich records':'record-enrichment','Ask a question':'local-qa','Generate and review':'generator-reviewer','Custom objective':'custom'}
+OBJECTIVES = {'Clean and deduplicate':'clean','Profile data':'profile','Convert format':'convert','Fingerprint records':'hash','Classify records':'classify','Extract information':'document-extraction','Analyse with agents':'multi-agent-analysis','Research synthesis':'research-synthesis','Enrich records':'record-enrichment','Ask a question':'local-qa','Generate and review':'generator-reviewer','Audit dataset quality':'data-quality-audit','Summarise event severity':'event-severity-summary','Calculate latency statistics':'latency-statistics','Triage support tickets':'support-ticket-triage','Extract meeting actions':'meeting-action-items','Custom objective':'custom'}
+
+OBJECTIVES.update({spec.title:spec.name for spec in SPECS.values()})
 
 def plan(source: dict, objective: str, destination: str, *, model='tiny-classifier', instruction='', scope='Each record', name='workflow') -> Pipeline:
     """Create a deterministic, inspectable plan; custom goals are model instructions only."""
@@ -23,7 +27,15 @@ def plan(source: dict, objective: str, destination: str, *, model='tiny-classifi
             nodes.append({'id':'collect','kind':'bundle','depends_on':[last],'config':{'max_items':100}}); last='collect'
         nodes.extend([{'id':'agent','kind':'agent','depends_on':[last],'config':{'model':model,'objective':instruction,'schema':TEXT_SCHEMA,'iterations':4,'repairs':1,'tools':[]}}, {'id':'export','kind':'output','depends_on':['agent'],'config':{'path':destination}}])
         return Pipeline.parse({'id':name,'nodes':nodes})
-    p=pipeline_template(kind,source.get('path','unused'),destination,model,query=instruction)
+    if kind in SPECS:
+        if (not isinstance(source,dict) or set(source)-{'path','format','encoding'} or
+                not isinstance(source.get('path'),str) or Path(source['path']).suffix.lower()!='.jsonl' or
+                source.get('format','jsonl')!='jsonl' or source.get('encoding','utf-8') not in ('utf-8','utf-8-sig') or
+                Path(destination).suffix.lower()!='.jsonl' or scope!='Each record'):
+            raise ConfigError('Intelligence templates require prepared UTF-8 JSONL input/output and each-record scope')
+        p=pipeline_template(kind,source['path'],destination,model)
+    else:
+        p=pipeline_template(kind,source.get('path','unused'),destination,model,query=instruction)
     raw=p.snapshot(); raw['id']=name; raw['nodes'][0]['config']=source
     return Pipeline.parse(raw)
 
@@ -84,6 +96,6 @@ def import_file(root,source,*,max_bytes=128*1024**2):
                 if total>max_bytes: raise ConfigError('Input exceeds import size limit')
                 out.write(chunk)
             out.flush(); os.fsync(out.fileno())
-        os.link(tmp,dest)
+        publish_new(tmp,dest)
     finally: Path(tmp).unlink(missing_ok=True)
     return relative

@@ -1,6 +1,6 @@
 """Public source-checkout SDK."""
 from .contracts import Pipeline, Node, Limits, PipelineError, DataEnvelope, compose
-__version__='0.9.10'
+__version__='0.11.4'
 def __getattr__(name):
     if name in ('Engine','Processor'):
         from . import engine as module

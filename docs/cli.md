@@ -35,6 +35,7 @@ Examples reference bundled datasets; run the sample from the source checkout. Ou
 | `memory list/search/set/delete/prune` | Scoped memory |
 | `cache list/prune/clear` | Cache management |
 | `automations list/attempts/add/enable/disable/delete/tick/worker` | Persistent triggers |
+| `storage report/reclaim` | Advisory blob/journal inventory and explicitly offline reclamation |
 | `workspace backup/restore` | Offline snapshots, new destination only |
 | `runtime-setup --plan/--approve-download` | Review or approve the pinned isolated Python installation |
 | `preflight [--online]` | System capability, manifest, source and advisory checks |
@@ -53,3 +54,11 @@ python agentic.py automations worker
 Use each command's `--help` for exact options. See [storage](storage.md) for snapshot commands and [local AI](local-ai.md) for model management. `audit --online` is explicitly networked and sends the installed package inventory to OSV. Do not share diagnostic secrets or session URLs.
 
 For the automatic runtime selection and online scan scope, see [setup](setup.md).
+
+`doctor --json` explicitly requests the default JSON diagnostic and includes bundled Studio integrity. It makes no network calls and changes no workspace files. See [Phase 1 and 2](history/phase12.md) for the separate manual verification runner.
+
+For five additional specialised objectives, input schemas and example commands, see [workflow templates](workflow-templates.md).
+
+## Intelligence suite
+
+The terminal quick menu has a nested Intelligence suite catalogue. The Studio objective selector supports the same graphs. Prepare, audit and report on bounded JSONL packets using `python examples/intelligence/runner.py --help`; run the generated graphs via the normal launcher. See [intelligence](intelligence.md) for all commands and limits.

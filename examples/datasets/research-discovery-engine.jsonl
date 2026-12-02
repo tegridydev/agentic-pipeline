@@ -1,0 +1,1 @@
+{"case_id": "R-001", "paper_id": "paper-1", "question": "How does routing affect local inference?", "passage": "The synthetic study compared routing with direct inference on 100 tasks.", "evidence_level": "abstract", "publication_status": "preprint"}

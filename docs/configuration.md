@@ -44,3 +44,7 @@ Cache is opt-in and only caches deterministic built-in transformations; `on_erro
 Custom processors register with `Engine.register_processor(name, Processor(execute, validate))`. The execute callable is an async generator receiving context, an async iterator of records, and config. Validation checks config before scheduling. It is trusted in-process code with the same privileges as the user; it is not sandboxed. Provider implementations register through `Engine(..., providers={name: implementation})` and must implement the async chat protocol; injected providers are trusted code and responsible for their own egress and capability checks.
 
 Register a trusted tool with `Engine.register_tool(name, Tool(description, input_schema, execute, output_schema))`. Tool functions receive the current record and validated arguments. All custom tools and injected providers are trusted Python code, not isolated extensions. Use `agent_template(role, model, schema)` from `agentic_pipeline.templates` to create editable configurations.
+
+## Intelligence templates
+
+`agentic_pipeline.templates.pipeline_template` accepts the ten intelligence workflow names. Use prepared JSONL files, local structured-output model names and JSONL destinations. The generated contracts remain version 2; independent mechanical auditing is performed with the helper, not by a new engine node. See [intelligence](intelligence.md).

@@ -1,0 +1,69 @@
+{
+  "version": 2,
+  "id": "business-intelligence",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "sales",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "sales.csv"
+      }
+    },
+    {
+      "id": "customers",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "customers.sqlite",
+        "table": "customers"
+      }
+    },
+    {
+      "id": "join",
+      "kind": "join",
+      "depends_on": [
+        "sales",
+        "customers"
+      ],
+      "config": {
+        "left_key": "customer",
+        "right_key": "customer",
+        "mode": "inner"
+      }
+    },
+    {
+      "id": "flatten",
+      "kind": "flatten",
+      "depends_on": [
+        "join"
+      ],
+      "config": {}
+    },
+    {
+      "id": "group",
+      "kind": "group",
+      "depends_on": [
+        "flatten"
+      ],
+      "config": {
+        "field": "right.region"
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "group"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

@@ -9,13 +9,15 @@ from typing import AsyncIterator,Callable,Any
 from .contracts import Pipeline,ConfigError,PipelineError,Denied,TransientError,ApprovalRequired,PauseRequested,BudgetError,canonical,fields,ident
 from .storage import Store,Artifact
 from .security import safe_path
-from .processors import ingest,transform,export,format_of,FORMATS,OUTPUTS,hash_file
+from .processors import ingest,transform,normalise_record,export,format_of,FORMATS,OUTPUTS,hash_file
 from .agents import agent,validate_agent
 from .providers import Model,make_provider
 from .schemas import check_schema,validate as validate_schema
 from .agents import Tool, TOOLS
 from .local_model import TinyClassifier,SCHEMA as TINY_SCHEMA
 from .processors import input_files, EXTRA_PROCESSORS, validate_extra
+from .errors import error_detail
+from .validation_primitives import sql_identifier
 
 @dataclass(frozen=True)
 class Processor:
@@ -104,7 +106,7 @@ class Engine:
             if n.kind=='input' and n.depends_on: raise ConfigError('Input cannot have dependencies')
             if any(nodes[x].kind=='output' for x in n.depends_on): raise ConfigError('Output must be terminal')
             c=n.config
-            if n.batch_size and n.kind not in BATCHABLE: raise ConfigError('Batch checkpointing requires a stateless built-in transform')
+            if n.batch_size and n.kind not in BATCHABLE and n.kind!='agent': raise ConfigError('Batch checkpointing requires a stateless built-in transform or replayable agent')
             if not n.batch_size and (n.record_errors!='stop' or n.record_retries): raise ConfigError('Record policies require batch_size')
             if n.kind=='input' and n.input_schema is not None: raise ConfigError('Input nodes have no upstream schema')
             for dep in n.depends_on:
@@ -120,15 +122,19 @@ class Engine:
                 if 'records' in c and not isinstance(c['records'],list): raise ConfigError('Inline records must be an array')
                 if len(canonical(c).encode())>min(p.limits.max_bytes,1_000_000): raise BudgetError('Inline input too large')
             elif n.kind in ('input','output'):
-                fields(c,['path','format','include','recursive','table','encoding'] if n.kind=='input' else ['path','format']); path=safe_path(self.root,c.get('path'),write=n.kind=='output'); fmt=format_of(path,c)
+                fields(c,['path','format','include','recursive','table','encoding','on_invalid_record'] if n.kind=='input' else ['path','format','columns','csv_mode']); path=safe_path(self.root,c.get('path'),write=n.kind=='output'); fmt=format_of(path,c)
                 if not isinstance(fmt,str) or fmt not in (FORMATS if n.kind=='input' else OUTPUTS): raise ConfigError('Unsupported format')
                 if n.kind=='input':
+                    if c.get('on_invalid_record','stop') not in ('stop','quarantine') or ('on_invalid_record' in c and fmt not in ('csv','tsv','jsonl')): raise ConfigError('Invalid input record policy')
                     if c.get('encoding','utf-8-sig') not in ('utf-8','utf-8-sig','utf-16','latin-1'): raise ConfigError('Unsupported input encoding')
                     if 'encoding' in c and fmt not in ('txt','md','csv','tsv','json','jsonl'): raise ConfigError('Encoding option unsupported for format')
                     if fmt!='directory' and ('include' in c or 'recursive' in c): raise ConfigError('Directory options require directory input')
-                    if 'table' in c and (fmt!='sqlite' or not isinstance(c['table'],str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,63}',c['table'])): raise ConfigError('Invalid SQLite table option')
+                    if 'table' in c and (fmt!='sqlite' or not sql_identifier(c['table'])): raise ConfigError('Invalid SQLite table option')
                     input_files(self.root,c,p.limits)
                 if n.kind=='output':
+                    if ('columns' in c or 'csv_mode' in c) and fmt not in ('csv','tsv'): raise ConfigError('Tabular export options require CSV or TSV')
+                    if 'columns' in c and (not isinstance(c['columns'],list) or not 1<=len(c['columns'])<=10000 or any(not isinstance(k,str) or not k for k in c['columns']) or len(set(c['columns']))!=len(c['columns'])): raise ConfigError('Invalid tabular columns')
+                    if c.get('csv_mode','spreadsheet') not in ('spreadsheet','lossless'): raise ConfigError('Invalid CSV mode')
                     if n.retries: raise ConfigError('Output retries prohibited')
                     if path in outputs: raise ConfigError('Duplicate output destination')
                     outputs.add(path)
@@ -148,10 +154,11 @@ class Engine:
             elif n.kind=='validate': fields(c,['schema']); check_schema(c.get('schema'))
             elif n.kind=='join':
                 from .contracts import integer
-                fields(c,['left_key','right_key','mode','max_right_records'])
+                fields(c,['left_key','right_key','mode','max_right_records','key_type','require_matches'])
                 if len(n.depends_on)!=2: raise ConfigError('Join requires exactly two ordered inputs')
                 if any(not isinstance(c.get(k),str) or not c[k] for k in ('left_key','right_key')): raise ConfigError('Join requires left and right field names')
                 if c.get('mode','inner') not in ('inner','left'): raise ConfigError('Unknown join mode')
+                if c.get('key_type','exact') not in ('exact','string','integer') or type(c.get('require_matches',False)) is not bool: raise ConfigError('Invalid join key policy')
                 integer(c.get('max_right_records',10000),'right records',1,100000)
             elif n.kind in EXTRA_PROCESSORS: validate_extra(n.kind,c)
             elif n.kind=='hybrid_retrieve':
@@ -174,6 +181,12 @@ class Engine:
                 if model and model.external and 'memory_scope' in c: raise Denied('Persistent memory is local-only')
                 if model and c.get('tools') and not model.tools: raise ConfigError('Provider tool capability disabled')
                 if n.retries: raise ConfigError('Agent node retries prohibited; use bounded provider retry or explicit recovery')
+                if c.get('cache_records') and (not p.cache or not p.local_only or not model or model.external or model.protocol!='ollama' or not model.expected_digest or c['model'] in self.providers or c.get('tools') or 'memory_scope' in c or self.store.cache_backend is not None):
+                    raise ConfigError('Agent record cache requires explicit pipeline cache, digest-pinned native local Ollama and stateless inference with local cache')
+                if c.get('record_concurrency',1)>1 and (n.batch_size or c.get('tools') or 'memory_scope' in c or not p.local_only):
+                    raise ConfigError('Concurrent agents require uncheckpointed local-only stateless inference')
+                if n.batch_size and (not p.local_only or c.get('tools') or 'memory_scope' in c or (model and model.external)):
+                    raise ConfigError('Checkpointed agents require local-only, tool-free, stateless inference')
             elif n.kind in self.custom:
                 self.custom[n.kind].validate(c)
                 if n.retries: raise ConfigError('Custom processor retries prohibited')
@@ -189,6 +202,7 @@ class Engine:
             self.store.meta(rid,'fingerprint',fingerprint)
             return await self._execute(pipeline,rid,approved)
     async def resume(self,rid,*,approved=False):
+        if self._active: raise PipelineError("Engine already executing a run")
         with self.store.ownership(rid):
             return await self._resume_owned(rid,approved)
     async def _resume_owned(self,rid,approved):
@@ -205,7 +219,7 @@ class Engine:
                 if n.kind=='output':
                     manifest=next(self.store.records(a)); path=safe_path(self.root,manifest['path'],write=True)
                     if not path.is_file() or hash_file(path)!=manifest['sha256']: raise PipelineError('Export changed or missing')
-            elif row['attempts'] and (n.kind in ('output','agent','hybrid_retrieve') or n.kind in self.custom):
+            elif row['attempts'] and (n.kind in ('output','hybrid_retrieve') or (n.kind=='agent' and not n.batch_size) or n.kind in self.custom):
                 raise PipelineError('Uncertain side effects: start a new run after reviewing incomplete work')
         return await self._execute(p,rid,approved)
     async def _execute(self,p,rid,approved):
@@ -225,6 +239,8 @@ class Engine:
                     self.store.complete_node(rid,n.id,cached,p.limits,[a.digest for a in sources]); ctx.event('node.cache_hit'); return cached
             for attempt in range(n.retries+1):
                 self.store.node(rid,n.id,'running'); ctx.event('node.running')
+                if n.kind=='input' and n.config.get('on_invalid_record')=='quarantine':
+                    self.store.clear_input_failures(rid,n.id)
                 try:
                     async with asyncio.timeout(n.timeout):
                         if (n.kind in ('identity','merge','approval') and len(sources)==1 and not n.batch_size
@@ -232,6 +248,8 @@ class Engine:
                             result=sources[0]
                             if result.size>p.limits.max_bytes or result.records>p.limits.max_records: raise BudgetError('Artifact limit exceeded')
                             self.store.verify(result)
+                        elif n.kind=='deduplicate' and 'fields' not in n.config and n.input_schema is None and n.output_schema is None:
+                            result=await self.store._put(self._records(ctx,n,sources,p,encoded_full_dedup=True),p.limits,encoded=True)
                         else:
                             result=await (self._batch(ctx,n,sources,p) if n.batch_size else self.store.put(self._records(ctx,n,sources,p),p.limits))
                     if n.kind=='input':
@@ -246,10 +264,10 @@ class Engine:
                     self.store.node(rid,n.id,'cancelled'); ctx.event('node.cancelled'); raise
                 except TransientError:
                     if attempt<n.retries: ctx.retry(); ctx.event('node.retry'); await asyncio.sleep(min(2**attempt,8)); continue
-                    self.store.node(rid,n.id,'failed',error='TransientError'); raise
+                    self.store.node(rid,n.id,'failed',error='TransientError'); ctx.event('node.failed', error_detail(TransientError())); raise
                 except Exception as exc:
                     # Store exception types, never arbitrary input values or provider bodies.
-                    self.store.node(rid,n.id,'failed',error=type(exc).__name__); ctx.event('node.failed',{'error':type(exc).__name__}); raise
+                    self.store.node(rid,n.id,'failed',error=type(exc).__name__); ctx.event('node.failed',error_detail(exc)); raise
         status='failed'
         try:
             async with asyncio.timeout(p.limits.timeout):
@@ -288,7 +306,7 @@ class Engine:
             status='cancelled'
             if self.store.control(rid)!='cancel': raise
         except Exception as exc:
-            self.store.event(rid,None,'run.failed',{'error':type(exc).__name__})
+            self.store.event(rid,None,'run.failed',error_detail(exc))
         finally:
             for t in running: t.cancel()
             if running: await asyncio.gather(*running,return_exceptions=True)
@@ -302,16 +320,19 @@ class Engine:
         for item in rows:
             if item['ordinal']!=len(parts) or item['offset']<=offset: raise PipelineError('Invalid batch checkpoint')
             a=Artifact(**json.loads(item['artifact'])); self.store.verify(a); parts.append(a); offset=item['offset']
-        count=offset; buffered=[]; failures=[]; buffer_bytes=0; since_flush=0; out_count=sum(a.records for a in parts); out_size=sum(a.size for a in parts)
+        provider=None
+        if n.kind=='agent':
+            name=n.config['model']
+            provider=self.providers.get(name) or make_provider(self.models[name],timeout=min(n.timeout,self.models[name].timeout_seconds))
+        count=offset; buffered=bytearray(); buffered_count=0; failures=[]; buffer_bytes=0; since_flush=0; out_count=sum(a.records for a in parts); out_size=sum(a.size for a in parts)
         async def flush():
-            nonlocal out_count,out_size,buffer_bytes,since_flush
-            async def generate():
-                for row in buffered: yield row
-            a=await self.store.put(generate(),p.limits)
+            nonlocal out_count,out_size,buffer_bytes,since_flush,buffered_count
+            if out_count+buffered_count>p.limits.max_records or out_size+len(buffered)>p.limits.max_bytes:
+                raise BudgetError('Batch aggregate exceeds artifact limits')
+            a=await self.store._put_batch_bytes(buffered,buffered_count,p.limits)
             out_count+=a.records; out_size+=a.size
-            if out_count>p.limits.max_records or out_size>p.limits.max_bytes: raise BudgetError('Batch aggregate exceeds artifact limits')
             self.store.commit_batch(ctx.rid,n.id,len(parts),count,a,failures,n.max_failed_records)
-            parts.append(a); buffered.clear(); failures.clear(); buffer_bytes=0; since_flush=0; ctx.event('node.batch_committed',{'offset':count})
+            parts.append(a); buffered.clear(); buffered_count=0; failures.clear(); buffer_bytes=0; since_flush=0; ctx.event('node.batch_committed',{'offset':count})
             if self.store.control(ctx.rid)=='pause': raise PauseRequested('Paused at committed batch boundary')
             await asyncio.sleep(0)
         seen=0
@@ -327,13 +348,25 @@ class Engine:
                     if n.input_schema: validate_schema(row,n.input_schema)
                     for attempt in range(n.record_retries+1):
                         try:
-                            results=[v async for v in transform(ctx,one(),n.config,n.kind)]; break
+                            # Normalisation is a pure one-to-one transform. Avoid
+                            # creating two async generators per record; keep the
+                            # same retry, validation, quarantine and budget path.
+                            if n.kind=='normalise': results=[normalise_record(row)]
+                            elif n.kind=='agent': results=[await self._agent_record(row,n,provider,ctx)]
+                            else: results=[v async for v in transform(ctx,one(),n.config,n.kind)]
+                            break
                         except TransientError:
                             if attempt==n.record_retries: raise
                             ctx.retry(); await asyncio.sleep(min(2**attempt,8))
                     for v in results:
                         if n.output_schema: validate_schema(v,n.output_schema)
-                    buffered.extend(results); buffer_bytes+=sum(len(canonical(v).encode())+1 for v in results)
+                    # Encode once, after validating every result for this input record.
+                    encoded=[(canonical(v)+'\n').encode() for v in results]
+                    added=sum(map(len,encoded))
+                    if out_count+buffered_count+len(encoded)>p.limits.max_records or out_size+len(buffered)+added>p.limits.max_bytes:
+                        raise BudgetError('Batch aggregate exceeds artifact limits')
+                    for raw in encoded: buffered.extend(raw)
+                    buffered_count+=len(encoded); buffer_bytes+=added
                 except (BudgetError,Denied): raise
                 except (PipelineError,ValueError,TypeError,OverflowError) as exc:
                     if n.record_errors!='quarantine': raise
@@ -341,13 +374,31 @@ class Engine:
                 if since_flush>=n.batch_size or buffer_bytes>=min(p.limits.max_bytes,4*1024**2): await flush()
         if seen<offset: raise PipelineError('Checkpoint exceeds input')
         if since_flush: await flush()
-        async def combine():
-            for part in parts:
-                for i,row in enumerate(self.store.records(part)):
-                    if i%256==0: await asyncio.sleep(0)
-                    yield row
-        return await self.store.put(combine(),p.limits)
-    async def _records(self,ctx,n,sources,p):
+        return await self.store._combine_batches(parts,p.limits)
+    async def _agent_record(self,row,n,provider,ctx):
+        if not n.config.get('cache_records'):
+            return await agent(row,n.config,provider,ctx)
+        # Explicit opt-in to replay a previous model output. Model identity is
+        # checked at each hit; do not cache failures, tools or memory effects.
+        model=self.models[n.config['model']]
+        key=hashlib.sha256(canonical(['agent-record-v1',__version__,asdict(model),n.config,n.input_schema,n.output_schema,asdict(ctx.limits),row]).encode()).hexdigest()
+        await provider.verify_local()
+        cached=self.store.cache_get(key)
+        if cached and cached.records==1 and cached.size<=65536:
+            result=next(self.store.records(cached))
+            validate_schema(result,n.config['schema'])
+            if n.output_schema: validate_schema(result,n.output_schema)
+            ctx.event('agent.record_cache_hit')
+            return result
+        result=await agent(row,n.config,provider,ctx)
+        if n.output_schema: validate_schema(result,n.output_schema)
+        raw=(canonical(result)+'\n').encode()
+        if len(raw)<=min(65536,ctx.limits.max_bytes):
+            self.store.reserve(ctx.rid,[('bytes',len(raw),ctx.limits.total_bytes)])
+            artifact=await self.store._put_batch_bytes(raw,1,ctx.limits)
+            self.store.cache_put(key,artifact)
+        return result
+    async def _records(self,ctx,n,sources,p,*,encoded_full_dedup=False):
         async def upstream():
             for a in sources:
                 for i,row in enumerate(self.store.records(a)):
@@ -380,10 +431,35 @@ class Engine:
         elif n.kind=='agent':
             async def process():
                 name=n.config['model']; provider=self.providers.get(name) or make_provider(self.models[name],timeout=min(n.timeout,self.models[name].timeout_seconds))
-                async for row in upstream(): yield await agent(row,n.config,provider,ctx)
+                width=n.config.get('record_concurrency',1)
+                if width==1:
+                    async for row in upstream():
+                        yield await self._agent_record(row,n,provider,ctx)
+                    return
+                tasks=[]
+                async def drain():
+                    try:
+                        return await asyncio.gather(*tasks)
+                    finally:
+                        for task in tasks:
+                            if not task.done(): task.cancel()
+                        await asyncio.gather(*tasks,return_exceptions=True)
+                        tasks.clear()
+                from contextlib import aclosing
+                async with aclosing(upstream()) as records:
+                    try:
+                        async for row in records:
+                            tasks.append(asyncio.create_task(self._agent_record(row,n,provider,ctx)))
+                            if len(tasks)>=width:
+                                for result in await drain(): yield result
+                        if tasks:
+                            for result in await drain(): yield result
+                    finally:
+                        for task in tasks: task.cancel()
+                        if tasks: await asyncio.gather(*tasks,return_exceptions=True)
             stream=process()
         elif n.kind in self.custom: stream=self.custom[n.kind].execute(ctx,upstream(),n.config)
-        else: stream=transform(ctx,upstream(),n.config,n.kind)
+        else: stream=transform(ctx,upstream(),n.config,n.kind,encoded_full_dedup=encoded_full_dedup)
         try:
             async for row in stream:
                 if n.output_schema: validate_schema(row,n.output_schema)

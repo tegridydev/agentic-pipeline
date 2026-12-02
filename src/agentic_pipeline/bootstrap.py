@@ -4,6 +4,7 @@ The release is reviewed and pinned, not automatically replaced by a mutable late
 No package installer, shell, administrator access or system Python modification.
 """
 from __future__ import annotations
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -222,29 +223,62 @@ def installed(checkout=CHECKOUT):
     return executable
 
 
+@contextmanager
+def _install_lock(home):
+    """Process-owned lock; an interrupted installer cannot leave a stale claim."""
+    private_directory(home)
+    path = home / 'install.lock'
+    if path.is_symlink() or getattr(path, 'is_junction', lambda: False)():
+        raise Denied('Unsafe runtime install lock')
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
+                 | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0), 0o600)
+    with os.fdopen(fd, 'r+b') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise Denied('Unsafe runtime install lock descriptor')
+        if os.name == 'posix': os.fchmod(stream.fileno(), 0o600)
+        stream.seek(0, 2)
+        if stream.tell() == 0: stream.write(b'0'); stream.flush()
+        stream.seek(0)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Denied('Another Python installation is in progress; retry after it finishes') from None
+        # Closing the descriptor releases the lock even after exceptions.
+        yield
+
+
 def install(*, approved=False, checkout=CHECKOUT):
     if approved is not True: raise Denied('Explicit Python download approval required')
     existing = installed(checkout)
     if existing: return existing
-    info = plan(); home = checkout/'.agentic-runtime'; private_directory(home)
-    if shutil.disk_usage(home).free < MAX_EXPANDED + MAX_DOWNLOAD:
-        raise Denied('Insufficient disk space for isolated Python (allow at least 1.2 GiB)')
-    target = home/info['sha256']
-    # Private staging directory, publish only after verification and a successful probe.
-    with tempfile.TemporaryDirectory(prefix='install-', dir=home) as tmp:
-        stage = Path(tmp); archive = stage/'python.tar.gz'; payload = stage/'payload'; payload.mkdir(mode=0o700)
-        print('Downloading approved Python '+PYTHON+' ...', file=sys.stderr)
-        _download(info, archive)
-        print('Verifying and extracting Python ...', file=sys.stderr)
-        extract_verified(archive, payload, info['sha256'])
-        _probe(_executable(payload))
-        receipt=json.dumps({'plan':info,'files':_file_inventory(payload)},sort_keys=True,separators=(',',':'))
-        if len(receipt.encode('utf-8'))>MAX_RECEIPT: raise Denied('Managed Python receipt exceeds limit')
-        (payload/'receipt.json').write_text(receipt, encoding='utf-8')
-        # Do not overwrite another install; os.rename refuses a populated target.
-        if target.exists(): raise Denied('Managed runtime already exists; retry setup')
-        payload.rename(target)
-    return installed(checkout)
+    info = plan(); home = checkout/'.agentic-runtime'
+    with _install_lock(home):
+        # Recheck under the lock; another process may have published meanwhile.
+        existing = installed(checkout)
+        if existing: return existing
+        if shutil.disk_usage(home).free < MAX_EXPANDED + MAX_DOWNLOAD:
+            raise Denied('Insufficient disk space for isolated Python (allow at least 1.2 GiB)')
+        target = home/info['sha256']
+        # Private staging directory, publish only after verification and a successful probe.
+        with tempfile.TemporaryDirectory(prefix='install-', dir=home) as tmp:
+            stage = Path(tmp); archive = stage/'python.tar.gz'; payload = stage/'payload'; payload.mkdir(mode=0o700)
+            print('Downloading approved Python '+PYTHON+' ...', file=sys.stderr)
+            _download(info, archive)
+            print('Verifying and extracting Python ...', file=sys.stderr)
+            extract_verified(archive, payload, info['sha256'])
+            _probe(_executable(payload))
+            receipt=json.dumps({'plan':info,'files':_file_inventory(payload)},sort_keys=True,separators=(',',':'))
+            if len(receipt.encode('utf-8'))>MAX_RECEIPT: raise Denied('Managed Python receipt exceeds limit')
+            (payload/'receipt.json').write_text(receipt, encoding='utf-8')
+            if target.exists(): raise Denied('Managed runtime already exists; retry setup')
+            payload.rename(target)
+        return installed(checkout)
 
 
 def relaunch(executable, argv):

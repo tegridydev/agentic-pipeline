@@ -46,7 +46,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Extract explicit facts from the input. Do not invent missing data.",
+        "objective": "Extract explicit facts relevant to the supplied task. Preserve names, identifiers, numbers, units and dates exactly when relevant. Distinguish stated information from inference. Omit unsupported facts or use schema-defined missing values.",
         "schema": {
           "type": "object",
           "properties": {

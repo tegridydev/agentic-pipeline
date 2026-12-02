@@ -1,0 +1,20 @@
+*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{color:var(--text);background:var(--page-bg);height:100dvh;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:var(--header) minmax(0,1fr) 30px;grid-template-areas:"top top" "rail main" "rail foot"}
+body.nav-collapsed{--rail:58px}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0}
+button{border:1px solid transparent;border-radius:7px;background:var(--surface);padding:7px 11px;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:32px;font-weight:550;cursor:pointer;white-space:normal;text-align:center;transition:background .13s,border-color .13s,color .13s}
+button:hover:not(:disabled){background:var(--overlay);border-color:var(--border)}
+button.primary{background:var(--accent);color:var(--on-accent);font-weight:650}
+button.primary:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 84%,var(--text));border-color:var(--accent)}
+button.danger{color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--card))}
+button:disabled{opacity:.48;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,.node:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+input,select,textarea{width:100%;background:var(--inset);border:1px solid var(--subtle-border);border-bottom-color:var(--overlay);border-radius:6px;padding:8px 10px;min-height:36px}
+input:hover,select:hover,textarea:hover{border-bottom-color:var(--accent)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.8}
+input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent);flex:none}
+input[type=file]{font-size:12px;padding:5px;max-width:100%;overflow:hidden}
+input::file-selector-button{border:0;border-radius:5px;background:var(--surface);color:var(--text);font:inherit;padding:6px 9px;margin-right:8px;cursor:pointer}
+textarea{resize:vertical;min-height:88px;line-height:1.55}
+small,.muted{color:var(--muted)}small{font-size:11.5px;line-height:1.5}
+strong{font-weight:650}p{margin:8px 0}a{color:var(--accent)}

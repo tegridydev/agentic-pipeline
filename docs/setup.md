@@ -34,7 +34,7 @@ See [CPython SSL documentation](https://docs.python.org/3.14/library/ssl.html) a
 
 ## Local machine testing
 
-Studio listens only on `127.0.0.1` and requires the exact localhost Host, an authenticated session and matching Origin for mutations. Open the private URL printed by the launcher on the same computer. If automatic browser opening fails, choose the local URL option or run `python agentic.py gui --no-browser`. Keep the terminal open and do not share the session token.
+Studio listens only on `127.0.0.1` and requires the exact localhost Host, an authenticated session and matching Origin for mutations. Open the loopback URL printed by the launcher on the same computer and paste the separately printed session key into the sign-in form. If automatic browser opening fails, choose the local URL option or run `python agentic.py gui --no-browser`. Keep the terminal open and do not share the session token.
 
 Codespaces can be used for terminal and engine testing, but its forwarded HTTPS hostname is intentionally not supported by Studio. No public binding, proxy header trust, remote origin exception or automatic tunnel is provided. Use a local computer for browser acceptance. Vendor backports do not automatically satisfy the upstream native policy.
 
@@ -51,7 +51,7 @@ Codespaces can be used for terminal and engine testing, but its forwarded HTTPS 
 
 The normal launcher automatically checks native policy, project manifests, package inventory, source patterns and workspace readiness. If the user approves a live scan, known findings block the interactive session. Incomplete coverage requires a separate decision to continue with local checks only. A declined scan is explicitly reported as unqueried. The workspace is initialised only after the startup checks and decisions. The terminal menu provides a repeat scan action. Online checks are explicitly requested and never execute package code. They send package names and versions to public services and request public release metadata. No workflow content, prompts or model data are sent by these checks. A failed query, malformed or paginated response, missing lock or unknown native build must not be treated as a clean audit. The CLI returns a nonzero status for incomplete online coverage or detected vulnerabilities. The terminal displays PARTIAL for incomplete coverage and lists the missing dependency graph or unavailable query. It does not repeat successful local checks after the online scan. The offline preflight may pass when only development dependency resolution is outstanding; it does not claim a live audit.
 
-The default runtime still has no mandatory PyPI or JavaScript dependencies. TypeScript 7.0.2 is a development pin. Psycopg 3.3.9 and Redis 8.2.0 were the latest published candidates reviewed on 2 December 2026; they are optional, not bundled, installed or security cleared. No verified npm lockfile could be resolved in this environment. The online report therefore marks transitive npm coverage incomplete until a maintainer generates and verifies the lock. Version differences mean review is needed, not that a package is necessarily vulnerable or that the newest release should be installed blindly.
+The default runtime still has no mandatory PyPI or JavaScript dependencies. TypeScript 7.0.2 is a development pin. Psycopg 3.3.9 and Redis 8.2.0 are the candidates recorded in the review dated 2 December 2026; they are optional, not bundled, installed or security cleared. No verified npm lockfile could be resolved in this environment. The online report therefore marks transitive npm coverage incomplete until a maintainer generates and verifies the lock. Version differences mean review is needed, not that a package is necessarily vulnerable or that the newest release should be installed blindly.
 
 ## Maintainer release checks
 
@@ -73,3 +73,7 @@ Use maintained tools in addition to our narrow built in check. Do not install sc
 * [GitHub immutable release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity), [Dependabot configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates)
 
 No scan proves that software has no vulnerabilities. Maintain a current advisory review and run the acceptance checks before processing sensitive data.
+
+## Intelligence suite
+
+The ten new workflows use existing local model setup and the same native runtime security gate. Preparation and audit are separate manual utilities. No extra runtime package is required. See [intelligence](intelligence.md).

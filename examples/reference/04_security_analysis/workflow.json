@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "id": "security-analysis",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "events.jsonl"
+      }
+    },
+    {
+      "id": "clean",
+      "kind": "normalise",
+      "depends_on": [
+        "load"
+      ],
+      "config": {}
+    },
+    {
+      "id": "alerts",
+      "kind": "filter",
+      "depends_on": [
+        "clean"
+      ],
+      "config": {
+        "field": "severity",
+        "equals": "high"
+      }
+    },
+    {
+      "id": "unique",
+      "kind": "deduplicate",
+      "depends_on": [
+        "alerts"
+      ],
+      "config": {
+        "fields": [
+          "event_id"
+        ]
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "unique"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

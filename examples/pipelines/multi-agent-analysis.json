@@ -26,7 +26,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Identify patterns and observations supported by the provided input.",
+        "objective": "Identify the most significant patterns, anomalies and relationships in the provided material. For each observation, give supporting evidence and distinguish observation from hypothesis. Explain limitations and useful verification steps. Do not claim causation, prevalence or significance without supporting data.",
         "schema": {
           "type": "object",
           "properties": {
@@ -63,7 +63,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Identify unsupported claims and inconsistencies.",
+        "objective": "Inspect the supplied evidence and any candidate result independently. Identify material unsupported claims, contradictions, omissions and reasoning errors. For each issue, describe the evidence and a concrete correction or check. Do not criticise merely to fill space; acknowledge adequate evidence.",
         "schema": {
           "type": "object",
           "properties": {
@@ -121,7 +121,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Compare provided results, preserving disagreements.",
+        "objective": "Compare the supplied assessments against the original evidence. Consolidate duplicate observations, retain supported disagreements and correct unsupported claims. Produce a concise synthesis with limitations and unresolved questions; agreement between models is not independent evidence.",
         "schema": {
           "type": "object",
           "properties": {

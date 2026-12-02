@@ -1,4 +1,5 @@
 """Bounded hybrid retrieval over workflow artifacts; no external vector database."""
+from .validation_primitives import word_tokens
 import math
 import hashlib
 import time
@@ -10,7 +11,7 @@ from .providers import checked_vectors
 from .contracts import canonical, parse_json, BudgetError, PipelineError
 
 
-def words(text): return set(re.findall(r'\w+',text.casefold()))
+def words(text): return set(word_tokens(text.casefold()))
 
 
 def cosine(a,b,query_norm=None):

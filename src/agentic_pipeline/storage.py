@@ -1,11 +1,13 @@
 """SQLite execution journal and immutable, content-addressed JSONL artifacts."""
 from __future__ import annotations
+from .validation_primitives import word_tokens
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import sqlite3, hashlib, tempfile, os, time, uuid, stat
 from contextlib import contextmanager
 from .contracts import canonical, parse_json, BudgetError, PipelineError
 from .security import private_directory, defensive_sqlite
+from .validation_primitives import hex_digest
 
 JOURNAL_SCHEMA = 2
 
@@ -143,8 +145,8 @@ class Store:
         raw=canonical(value)
         if len(raw.encode())>65536: raise BudgetError('Memory value too large')
         with self.db:
-            if self.db.execute('SELECT count(*) FROM memory WHERE scope=?',(scope,)).fetchone()[0]>=1000 and not self.db.execute('SELECT 1 FROM memory WHERE scope=? AND key=?',(scope,key)).fetchone(): raise BudgetError('Memory scope full')
-            self.db.execute('INSERT INTO memory VALUES(?,?,?,?) ON CONFLICT(scope,key) DO UPDATE SET value=excluded.value,created=excluded.created',(scope,key,raw,time.time()))
+            changed=self.db.execute('''INSERT INTO memory SELECT ?,?,?,? WHERE (SELECT count(*) FROM memory WHERE scope=?)<1000 OR EXISTS(SELECT 1 FROM memory WHERE scope=? AND key=?) ON CONFLICT(scope,key) DO UPDATE SET value=excluded.value,created=excluded.created''',(scope,key,raw,time.time(),scope,scope,key)).rowcount
+            if changed!=1: raise BudgetError('Memory scope full')
     def memory_list(self,scope,query=''):
         if self.memory_backend is not None: return self.memory_backend.list(scope,query)
         result=[]
@@ -177,7 +179,7 @@ class Store:
         import re
         from .contracts import integer
         integer(limit,'search limit',1,100)
-        words=re.findall(r'\w+',query.casefold())[:50]
+        words=word_tokens(query.casefold())[:50]
         if not words: return []
         match=' OR '.join('"'+w+'"' for w in words)
         return [{'key':r[0],'value':parse_json(r[1]),'score':-r[2]} for r in self.db.execute('SELECT key,value,bm25(memory_fts) FROM memory_fts WHERE memory_fts MATCH ? AND scope=? ORDER BY bm25(memory_fts),key LIMIT ?',(match,scope,limit))]
@@ -239,7 +241,10 @@ class Store:
             destination=sqlite3.connect(tmp)
             try: self.db.backup(destination)
             finally: destination.close()
-            os.link(tmp,path)
+            from .durability import publish_new
+            with open(tmp, "rb") as snapshot:
+                os.fsync(snapshot.fileno())
+            publish_new(Path(tmp),path)
         finally: Path(tmp).unlink(missing_ok=True)
         return {'path':relative,'note':'Journal only; back up the workspace and artifact blobs separately.'}
     def close(self):
@@ -261,8 +266,7 @@ class Store:
         return dict(row)
     @contextmanager
     def ownership(self,rid):
-        import re
-        if not isinstance(rid,str) or not re.fullmatch(r'[0-9a-f]{32}',rid): raise PipelineError('Invalid run ID')
+        if not hex_digest(rid,32): raise PipelineError('Invalid run ID')
         path=self.home / (rid+'.lock')
         if path.is_symlink() or getattr(path,'is_junction',lambda:False)() or (path.exists() and (not path.is_file() or path.stat().st_nlink>1)): raise PipelineError('Unsafe run lock')
         fd=os.open(path,os.O_RDWR|os.O_CREAT|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)|getattr(os,'O_BINARY',0),0o600)
@@ -360,8 +364,8 @@ class Store:
         if action is not None:
             if action not in ('pause','cancel'): raise PipelineError('Invalid control')
             with self.db:
-                if self.run(rid)['status']!='running': raise PipelineError('Run is not active')
-                self.db.execute("INSERT INTO controls VALUES(?,?) ON CONFLICT(run) DO UPDATE SET action=CASE WHEN controls.action='cancel' THEN 'cancel' ELSE excluded.action END",(rid,action))
+                changed=self.db.execute("INSERT INTO controls SELECT ?,? WHERE EXISTS(SELECT 1 FROM runs WHERE id=? AND status='running') ON CONFLICT(run) DO UPDATE SET action=CASE WHEN controls.action='cancel' THEN 'cancel' ELSE excluded.action END",(rid,action,rid)).rowcount
+                if changed!=1: raise PipelineError('Run is not active')
         row=self.db.execute('SELECT action FROM controls WHERE run=?',(rid,)).fetchone()
         return row[0] if row else None
     def reserve(self,rid,amounts):
@@ -378,24 +382,94 @@ class Store:
             if count+len(failures)>maximum: raise BudgetError('Failed record threshold exceeded')
             self.db.execute('INSERT INTO batches VALUES(?,?,?,?,?)',(rid,nid,ordinal,offset,canonical(a.dict())))
             self.db.executemany('INSERT INTO dead_letters VALUES(?,?,?,?,?)',[(rid,nid,i,canonical(row),error) for i,row,error in failures])
+    def clear_input_failures(self,rid,nid):
+        with self.db:
+            self.db.execute('DELETE FROM dead_letters WHERE run=? AND node=?',(rid,nid))
+
+    def quarantine_input(self,rid,nid,offset,record,code,maximum):
+        raw=canonical(record)
+        with self.db:
+            # One statement serialises the check and insert under SQLite's write lock.
+            changed=self.db.execute('INSERT INTO dead_letters SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM dead_letters WHERE run=? AND node=?)<?',(rid,nid,offset,raw,code,rid,nid,maximum)).rowcount
+            if changed!=1: raise BudgetError('Failed input record threshold exceeded')
+
     def dead_letters(self,rid,nid=None):
         sql='SELECT * FROM dead_letters WHERE run=?'; params=[rid]
         if nid is not None: sql+=' AND node=?'; params.append(nid)
         return [dict(r) for r in self.db.execute(sql+' ORDER BY node,offset',params)]
+    def _publish_blob(self,tmp,a):
+        dest=self.path(a.digest)
+        if dest.exists(): self.verify(a)
+        else:
+            os.replace(tmp,dest)
+            from .durability import sync_directory
+            sync_directory(dest.parent)
+        return a
+
+    async def _put_batch_bytes(self,raw,count,limits):
+        # Internal only: bytes are produced by the strict canonical encoder in
+        # Engine._batch, never accepted directly from a user or provider.
+        if len(raw)>limits.max_bytes or count>limits.max_records:
+            raise BudgetError('Artifact limit exceeded')
+        if raw.count(b'\n')!=count or (raw and not raw.endswith(b'\n')):
+            raise PipelineError('Invalid batch framing')
+        a=Artifact(hashlib.sha256(raw).hexdigest(),count,len(raw))
+        fd,name=tempfile.mkstemp(dir=self.blobs,prefix='.partial-'); tmp=Path(name)
+        try:
+            with os.fdopen(fd,'wb') as f:
+                f.write(raw); f.flush(); os.fsync(f.fileno())
+            return self._publish_blob(tmp,a)
+        finally: tmp.unlink(missing_ok=True)
+
+    async def _combine_batches(self,parts,limits):
+        # These are journal-owned canonical batches, not arbitrary input files.
+        # Verify each descriptor against the bytes actually copied; no output
+        # becomes visible until all parts pass and the temporary file is synced.
+        import asyncio
+        count=sum(a.records for a in parts); size=sum(a.size for a in parts)
+        if count>limits.max_records or size>limits.max_bytes:
+            raise BudgetError('Batch aggregate exceeds artifact limits')
+        if len(parts)==1:
+            with self.open_blob(parts[0]) as stream:
+                self.verify(parts[0],stream)
+                if parts[0].size:
+                    stream.seek(-1,os.SEEK_END)
+                    if stream.read(1)!=b'\n': raise PipelineError('Invalid batch framing')
+            return parts[0]
+        if not parts: return await self._put_batch_bytes(b'',0,limits)
+        h=hashlib.sha256()
+        fd,name=tempfile.mkstemp(dir=self.blobs,prefix='.partial-'); tmp=Path(name)
+        try:
+            with os.fdopen(fd,'wb') as dest:
+                for a in parts:
+                    ph=hashlib.sha256(); nbytes=nlines=0; last=b''
+                    with self.open_blob(a) as src:
+                        while chunk:=src.read(262144):
+                            nbytes+=len(chunk); nlines+=chunk.count(b'\n'); last=chunk[-1:]
+                            if nbytes>a.size or nlines>a.records: raise PipelineError('Artifact integrity mismatch')
+                            ph.update(chunk); h.update(chunk); dest.write(chunk)
+                            await asyncio.sleep(0)
+                    self.check_blob(a,ph.hexdigest(),nbytes,nlines)
+                    if nbytes and last!=b'\n': raise PipelineError('Invalid batch framing')
+                dest.flush(); os.fsync(dest.fileno())
+            return self._publish_blob(tmp,Artifact(h.hexdigest(),count,size))
+        finally: tmp.unlink(missing_ok=True)
+
     async def put(self,records,limits):
+        return await self._put(records,limits)
+
+    async def _put(self,records,limits,*,encoded=False):
+        # encoded=True is internal to the exact whole-record dedup path.
         import asyncio
         h=hashlib.sha256(); size=count=0
         fd,name=tempfile.mkstemp(dir=self.blobs,prefix='.partial-'); tmp=Path(name)
         try:
             with os.fdopen(fd,'wb') as f:
                 async for record in records:
-                    raw=(canonical(record)+'\n').encode(); size+=len(raw); count+=1
+                    raw=record if encoded else (canonical(record)+'\n').encode(); size+=len(raw); count+=1
                     if size>limits.max_bytes or count>limits.max_records: raise BudgetError('Artifact limit exceeded')
                     f.write(raw); h.update(raw)
                     if count%256==0: await asyncio.sleep(0)
                 f.flush(); os.fsync(f.fileno())
-            a=Artifact(h.hexdigest(),count,size); dest=self.path(a.digest)
-            if dest.exists(): self.verify(a)
-            else: os.replace(tmp,dest)
-            return a
+            return self._publish_blob(tmp,Artifact(h.hexdigest(),count,size))
         finally: tmp.unlink(missing_ok=True)

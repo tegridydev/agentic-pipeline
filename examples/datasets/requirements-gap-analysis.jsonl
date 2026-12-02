@@ -1,0 +1,2 @@
+{"case_id": "R-001", "requirement": "Reject requests without authentication.", "implementation": "The route rejects requests without authentication.", "tests": "Only authenticated requests are tested."}
+{"case_id": "R-002", "requirement": "Reject oversized uploads.", "implementation": "Oversized uploads are rejected.", "tests": "Oversized upload rejection is tested."}

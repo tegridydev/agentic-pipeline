@@ -74,7 +74,7 @@ def test_failed_probe_never_publishes(tmp_path,monkeypatch):
     def fail(_): raise PipelineError('probe failed')
     monkeypatch.setattr(b,'_probe',fail);monkeypatch.setattr(b.platform,'system',lambda:'Linux')
     with pytest.raises(PipelineError,match='probe failed'): b.install(approved=True,checkout=tmp_path)
-    assert not list((tmp_path/'.agentic-runtime').iterdir())
+    assert {p.name for p in (tmp_path/'.agentic-runtime').iterdir()} == {'install.lock'}
 
 
 def test_download_hash_mismatch(tmp_path):

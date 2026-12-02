@@ -4,6 +4,7 @@ from .contracts import ConfigError,PipelineError,Pipeline,parse_json,canonical
 from .schemas import validate
 from .templates import TEXT_SCHEMA
 from .workflows import plan
+from .prompting import PLANNER
 
 # The LLM can choose only allowlisted node kinds and prior node references.
 # Paths, permissions, model, tool access and output schema are owned by the application.
@@ -15,7 +16,7 @@ async def generate(provider,data):
     if not isinstance(objective,str) or not objective.strip() or len(objective)>8000: raise ConfigError('Describe the workflow in the instructions field (1–8000 characters)')
     base=plan(data['source'],'Convert format',data['destination'],name=data.get('name','workflow')).snapshot()
     nodes=list(base['nodes'][:1]); model=data['model']
-    messages=[{'role':'system','content':'Propose a small acyclic local data workflow. The input is index 0; steps are numbered from 1. Each step may depend only on earlier indices. Return only the provided JSON schema. No paths, SQL, network requests, tools or executable code. Use a bundle before a collection-level agent. Agent objective is plain task instructions. Final step is the output source.'},{'role':'user','content':canonical({'objective':objective,'input_format':data['source'].get('format','workspace file'),'collection_scope':data.get('scope','Each record'),'allowed_steps':KINDS})}]
+    messages=[{'role':'system','content':PLANNER},{'role':'user','content':canonical({'objective':objective,'input_format':data['source'].get('format','workspace file'),'collection_scope':data.get('scope','Each record'),'allowed_steps':KINDS})}]
     from .contracts import integer
     timeout=integer(data.get("planning_timeout",120),"planning timeout",5,600)
     tokens=integer(data.get("planning_tokens",2048),"planning tokens",128,8192)

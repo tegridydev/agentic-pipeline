@@ -1,16 +1,14 @@
 # Agentic Pipeline
 
-A lightweight local framework for building and running your own data and AI pipelines.
+A local workflow engine for data processing and AI. Build editable workflows, process structured data, run bounded agents and inspect results through Studio, the terminal or the Python SDK.
 
-The idea is simple. Give it some data, tell it what you want to achieve, build a workflow and let it handle the processing. You can run it whenever you need or automate the whole process.
+Built with Python, SQLite and TypeScript. Deterministic workflows require no third-party Python runtime packages, cloud account or AI model.
 
-Built with Python and TypeScript. No mandatory external runtime packages, no accounts and no cloud services required for local use.
+**Status:** Public preview (v0.11.4). Native platform, live browser, reviewed frontend build and real-model acceptance are still open. Use synthetic data first.
 
 ![Agentic Pipeline desktop overview](docs/screenshots/overview.png)
 
-## Getting started
-
-Clone the repository and run one command.
+## Get started
 
 ```sh
 git clone https://github.com/tegridydev/agentic-pipeline.git
@@ -18,92 +16,113 @@ cd agentic-pipeline
 uv run agentic.py
 ```
 
-The launcher checks your system, Python runtime, local packages and source, offers verified runtime setup if needed, and prepares your workspace. It asks before downloading anything or contacting public advisory services.
+If uv is unavailable or outdated, run `python agentic.py` with Python 3.12–3.15 (use `python3` if that is your system command). The launcher checks the reviewed Python/native library policy, offers a verified isolated runtime if needed and asks before downloads or online advisory checks. See [setup](docs/setup.md). Do not bypass the security gate for ordinary use.
 
-Use a supported Python 3.12 to 3.15 installation and uv 0.13.10 or later, or run `python agentic.py` directly if uv is not installed or needs updating. No Node.js or AI model is needed to get started. The browser is only needed for Studio.
+On a stock distribution Python, the native security check can fail even when the core is compatible. For command-line use, first run `python agentic.py runtime-setup --plan`, then approve the reviewed isolated interpreter with `python agentic.py runtime-setup --approve-download` if needed. No production bypass is required or recommended.
 
-## Terminal menu
-
-```text
-Agentic Pipeline  |  Main menu
-
-  1  Open Studio in your browser
-  2  Create a quick workflow
-  3  Saved workflows
-  4  Local AI and models
-  5  Automations and schedules
-  6  Results and execution history
-  7  System, security and workspace
-  0  Exit
-```
-
-Choose a number to get started. Use 0 to go back. For your first run, choose 2, clean the included sample dataset and inspect the result. No AI model is required. You can also import a file, describe a custom objective, install or connect a local model and schedule a saved workflow from the menu.
-
-Studio and the automation worker stay active while their selected action is running. Press Ctrl+C to stop the selected action. When closing Studio, active work finishes before you return to the menu. Installed models can be started from Local AI without downloading them again. Keep the terminal open while your managed model is serving.
-
-Advanced commands are available through the same script:
+Choose **Create a quick workflow** to clean sample data or build a workflow. Studio opens in your local browser. Paste the session key from the terminal into its sign-in form. Connect a local instruction-following model only if you need AI features.
 
 ```sh
-uv run agentic.py --help
-uv run agentic.py preflight
-uv run agentic.py preflight --online
+python agentic.py doctor
+python agentic.py run examples/pipelines/clean.json
+python agentic.py --help
 ```
 
-The online check sends package names and versions to public advisory services, not your workflow data. An incomplete scan is not a clean result. See [setup and security checks](docs/setup.md) for details. Run Studio on your own computer, not through a public or forwarded browser URL. Do not bypass the security checks if setup fails.
+Outputs are written under `output/` without overwriting existing files. Use a new output path for repeated runs.
 
-## What you can do
+## What it does
 
-* Import CSV, JSON, JSONL, text, Markdown, XML, HTML, Office documents and supported SQLite data.
-* Clean, filter, deduplicate, transform and analyse data using native processing nodes.
-* Describe an objective and generate a workflow, or build one yourself using the visual editor.
-* Connect local AI models for extraction, classification, analysis and agent workflows.
-* Use local memory, lexical search and hybrid retrieval with embeddings.
-* Inspect individual node results, save workflows and recover saved drafts.
-* Run workflows on an interval, daily or weekly schedule, or when files are added or modified.
-* Export results and back up your local workspace.
+- Import, transform, validate, join, filter, deduplicate and export structured data and supported documents.
+- Build editable DAG workflows with native processors, bounded AI agents and local retrieval.
+- Use local models through reviewed local inference connections. No automatic cloud fallback.
+- Inspect execution history, immutable artifacts and lineage; resume supported interrupted work.
+- Schedule saved workflows or trigger them from local files. Keep the worker active explicitly.
+- Build workflows visually, through the numbered terminal menu or with the Python SDK.
 
-## Workflow Studio
+## Intelligence suite
 
-Build and connect nodes, configure each step, validate the workflow and run it. The engine handles execution, checkpoints and result storage.
+Ten native workflows use specialist and reviewer agents, typed inputs and outputs, and separate mechanical audits. Reviewers default to the same model unless a distinct connection is selected. These are functional first versions, not validated production research or commercial decision systems.
 
-![Agentic Pipeline desktop workflow editor](docs/screenshots/studio.png)
+| Data integration | Software | Knowledge and research | Business | Language |
+|---|---|---|---|---|
+| Schema harmonisation | Repository intelligence | Knowledge graph construction | Market intelligence | Multilingual localisation |
+| Entity resolution | Technical documentation | Digital archive intelligence | Business opportunity intelligence | |
+| | | Research discovery | | |
 
-## Local AI
+Choose **Create a quick workflow → Intelligence suite** in the terminal, or select the corresponding objective in Studio. Use prepared JSONL input, a configured structured-output local model and JSONL output. The sample graphs are in `examples/pipelines/`.
 
-Set up a managed Ollama installation or connect an existing runtime such as LM Studio, llama.cpp, MLX LM, vLLM or SGLang. The application checks your system and provides model recommendations. Downloads require your approval.
+```sh
+# List workflows and required input fields
+python examples/intelligence/runner.py list
 
-You can use the deterministic processing tools without any AI model. Model installation needs an internet connection, but installed local models can be used offline when the inference runtime is configured accordingly.
+# Run an example with a configured local-primary model
+python agentic.py run examples/pipelines/knowledge-graph-construction.json
 
-![Agentic Pipeline desktop local AI setup](docs/screenshots/local_ai.png)
+# Verify candidate output and produce a domain report
+python examples/intelligence/runner.py report knowledge-graph-construction \
+  examples/datasets/knowledge-graph-construction.jsonl \
+  output/knowledge-graph-construction.jsonl
+```
 
-## Themes
+The [intelligence guide](docs/intelligence.md) covers all ten workflows, preparation adapters, sharding, evidence checks, approval steps, sample inputs and current limitations. Inference is not required for preparation or auditing. Model review is not human approval. See [prompt engineering and evaluation](docs/prompt-engineering.md) for task-specific instructions, data boundaries and evaluation methods.
 
-Studio supports the Catppuccin Mocha, Macchiato, Frappé and Latte palettes. Change the theme in Settings.
+## Studio
 
-![Agentic Pipeline desktop Latte theme](docs/screenshots/latte.png)
+![Workflow editor](docs/screenshots/studio.png)
 
-[View more desktop and mobile screenshots](docs/screenshots.md).
+The interface supports Catppuccin Mocha, Macchiato, Frappé and Latte. Use Settings to change themes. See [Studio guide](docs/ui.md), [local AI](docs/local-ai.md) and [screenshots](docs/screenshots.md) (historical test-fixture renders).
+
+## Repository layout
+
+```text
+agentic.py                       Application launcher
+src/agentic_pipeline/           Core engine, runtime and services
+  commands/                     Scriptable command handlers and runtime gate
+  terminal_ui/                  Console, startup, session and menus
+  processing/                   Readers, transforms, analytics and exports
+  template_library/             Established workflow definitions and contracts
+  intelligence/                 Domain contracts, campaign and audit utilities
+    domains/                    Language, data, knowledge, business, software
+  studio/                       Authenticated HTTP transport and domain routes
+  web/                          Bundled Studio runtime assets
+frontend/
+  src/                          Native TypeScript modules, views and editor
+  styles/                       Authored CSS in cascade order
+  tests/                        Graph and browser regression tests
+examples/
+  pipelines/                    Editable native workflow definitions
+  datasets/                     Synthetic input examples
+  intelligence/                 Intelligence preparation/audit entry point
+  advanced/                     Advanced workflow entry points
+  reference/                    Integration workloads
+benchmarks/                     Reproducible performance and inference experiments
+tests/                          Regression suites
+tools/                          Manual verification and packaging
+docs/                           User and engineering documentation
+```
+
+See [repository navigation](docs/repository-map.md) for module ownership, execution paths and extension guidance. The CLI, terminal and processor public modules remain stable entry points; their implementations are now organised by responsibility.
 
 ## Documentation
 
-* [Architecture](docs/architecture.md)
-* [Systems](docs/systems.md)
-* [Configuration and SDK](docs/configuration.md)
-* [Storage and memory](docs/storage.md)
-* [Local AI and model setup](docs/local-ai.md)
-* [Studio and design](docs/ui.md)
-* [CLI reference](docs/cli.md)
-* [Setup and security checks](docs/setup.md)
-* [Security](docs/security.md)
-* [Development](docs/development.md)
-* [Testing](docs/testing.md)
+[Documentation index](docs/README.md) · [Getting started](docs/setup.md) · [CLI](docs/cli.md) · [Workflow examples](docs/workflow-templates.md) · [Intelligence suite](docs/intelligence.md) · [Architecture](docs/architecture.md) · [Security](docs/security.md) · [Development](docs/development.md) · [Verification](docs/verification.md)
 
-## Project status
+## Test and benchmark
 
-Currently in active development.
+```sh
+python -m pip install -r tools/requirements-test.txt
+python -m pytest -q
+python tools/verify.py --full
+python benchmarks/intelligence.py --cases 500
+python benchmarks/scale.py --sizes 100000 1000000 --repeats 3
+```
 
-Start with sample data. Do not expose the local server publicly or bypass the security checks. For security reports, follow the [security policy](SECURITY.md).
+Developer tools are optional and must be installed separately. The intelligence benchmark uses deterministic mock providers and measures orchestration only. See the [performance history](docs/history/performance-baseline.md) for earlier measured workloads.
 
-## Licence
+## Status and security
 
-[MIT](LICENSE)
+Studio is a private loopback application, not a hosted service or OS sandbox. Model output requires review. See [security policy](SECURITY.md), [verification](docs/verification.md) and the [acceptance checklist](docs/acceptance-checklist.md).
+
+[Audit remediation](docs/audit-remediation.md) · [Changelog](CHANGELOG.md) · [Public source publication guide](docs/publication.md)
+
+[MIT licence](LICENSE) · [Contributing](CONTRIBUTING.md)

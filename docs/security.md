@@ -41,3 +41,7 @@ Run `python agentic.py security-check` and `python agentic.py doctor` before use
 No automatic third-party package installation or cloud fallback. The isolated interpreter download requires explicit approval and does not modify the operating system. The managed installer also enforces the runtime policy. Never bypass the security gate for personal acceptance testing. The test-only override exists for isolated development fixtures. Report defects with redacted details, never secrets or real records.
 
 See [verification](verification.md) for actual test evidence and release gates.
+
+## Intelligence trust model
+
+The new domain graphs use local-only permissions, no model tools, bounded request limits and strict schemas. Source evidence and model output are untrusted. Mechanical audits check associations and literal evidence but cannot establish truth. Preparation reads explicitly selected local data; reports may retain raw evidence. Use a trusted workspace and review output before publishing. Schema transforms use an allowlisted compiler with explicit approval; translations require explicit approval before assembly. No automatic sending, merging, code execution or publishing is introduced. See [intelligence](intelligence.md).

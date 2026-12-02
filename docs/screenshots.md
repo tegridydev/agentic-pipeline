@@ -44,3 +44,4 @@ Actual Chromium renders of the bundled application using a temporary test worksp
 
 ![Mobile workflow editor](screenshots/mobile_studio.png)
 
+The screenshots above are historical fixture renders, not current-release screenshots. The current objective catalogue includes the intelligence suite; the visual design is retained.

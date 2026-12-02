@@ -2,8 +2,9 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
-import asyncio, os, ipaddress, urllib.request, urllib.error, urllib.parse, json, re, socket, ssl, http.client, math, uuid
+import os, ipaddress, urllib.request, urllib.parse, json, math, uuid
 from .contracts import ConfigError, Denied, PipelineError, TransientError, parse_json, fields
+from .validation_primitives import hex_digest, sql_identifier
 
 @dataclass(frozen=True)
 class Model:
@@ -33,7 +34,7 @@ class Model:
         if len(raw['base_url'])>2048 or len(raw['model'])>256 or any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in raw['model']): raise ConfigError('Invalid provider model identifier or URL length')
         if not raw.get('external',False) and cloud_identifier(raw['model']): raise Denied('Cloud model identifier blocked for local provider')
         key=raw.get('key_env','')
-        if not isinstance(key,str) or key and not re.fullmatch('[A-Za-z_][A-Za-z0-9_]*',key): raise ConfigError('Invalid environment variable name')
+        if not isinstance(key,str) or key and not sql_identifier(key,maximum=256): raise ConfigError('Invalid environment variable name')
         from .contracts import integer
         integer(raw.get('min_request_interval_ms',0),'min request interval',0,60000)
         integer(raw.get('timeout_seconds',120),'model timeout',1,1800)
@@ -44,7 +45,7 @@ class Model:
             if v is not None and (type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=maximum): raise ConfigError('Invalid sampling parameter')
         if raw.get('thinking') is not None and type(raw['thinking']) is not bool: raise ConfigError('Invalid thinking setting')
         digest=raw.get('expected_digest','')
-        if not isinstance(digest,str) or digest and not re.fullmatch(r'[a-f0-9]{64}',digest): raise ConfigError('Expected full SHA-256 manifest digest')
+        if not isinstance(digest,str) or digest and not hex_digest(digest): raise ConfigError('Expected full SHA-256 manifest digest')
         m=cls(**raw); m.endpoint()
         if (m.require_local_model or digest) and m.protocol!='ollama': raise ConfigError('Installed-model pinning is supported for native Ollama only')
         if m.protocol!='ollama' and (m.thinking is not None or m.keep_alive_seconds is not None or m.context_tokens): raise ConfigError('Configure context, thinking and residency in this inference server')
@@ -89,55 +90,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class OpenAICompatible:
     def __init__(self,model:Model,timeout=30): self.model=model; self.timeout=timeout
-    def _request(self,path,body=None):
+    def _request(self,path,body=None,*,deadline=None):
+        from .provider_transport import RequestDeadline, request_json
         headers={'Accept':'application/json','Content-Type':'application/json'}
         if self.model.key_env:
             key=os.getenv(self.model.key_env)
             if not key: raise ConfigError('Provider key environment variable missing')
             if any(ord(c)<33 or ord(c)>126 for c in key) or len(key)>8192: raise ConfigError('Invalid provider credential format')
             headers['Authorization']='Bearer '+key
-        if self.model.external: return self._external(path,body,headers)
-        request=urllib.request.Request(self.model.endpoint()+path,data=json.dumps(body,allow_nan=False).encode() if body is not None else None,headers=headers)
-        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+        owned=deadline is None
+        deadline=deadline or RequestDeadline(self.timeout)
         try:
-            with opener.open(request,timeout=self.timeout) as response:
-                raw=response.read(4_000_001)
-                if len(raw)>4_000_000: raise PipelineError('Provider response too large')
-        except urllib.error.HTTPError as e:
-            if e.code in (429,500,502,503,504): raise TransientError(f'Provider HTTP {e.code}') from None
-            raise PipelineError(f'Provider HTTP {e.code}') from None
-        except (urllib.error.URLError,TimeoutError,ConnectionError): raise TransientError('Provider connection failure') from None
-        try: return parse_json(raw.decode('utf-8'))
-        except (ValueError,UnicodeError,ConfigError): raise PipelineError('Invalid provider JSON') from None
-    def _external(self,path,body,headers):
-        # Resolve once, validate every address, then connect directly to the selected IP.
-        # TLS still verifies the configured hostname. No redirects or proxy environment.
-        u=urllib.parse.urlsplit(self.model.endpoint()); host=u.hostname; port=u.port or 443
-        try: addresses=socket.getaddrinfo(host,port,type=socket.SOCK_STREAM)
-        except OSError: raise TransientError('Provider DNS failure') from None
-        if not addresses or any(not public_ip(a[4][0]) or (a[0]==socket.AF_INET6 and a[4][3]!=0) for a in addresses): raise Denied('Non-public DNS address blocked')
-        family,kind,proto,_,address=addresses[0]
-        class PinnedHTTPS(http.client.HTTPSConnection):
-            def connect(inner):
-                sock=socket.socket(family,kind,proto); sock.settimeout(inner.timeout)
-                try:
-                    sock.connect(address)
-                    inner.sock=inner._context.wrap_socket(sock,server_hostname=host)
-                except BaseException: sock.close(); raise
-        conn=PinnedHTTPS(host,port,timeout=self.timeout,context=ssl.create_default_context())
-        try:
-            conn.request('POST' if body is not None else 'GET',u.path.rstrip('/')+path,body=json.dumps(body,allow_nan=False).encode() if body is not None else None,headers=headers)
-            with conn.getresponse() as response:
-                if response.status in (429,500,502,503,504): raise TransientError(f'Provider HTTP {response.status}')
-                if response.status!=200: raise PipelineError(f'Provider HTTP {response.status}')
-                raw=response.read(4_000_001)
-                if len(raw)>4_000_000: raise PipelineError('Provider response too large')
-            return parse_json(raw.decode('utf-8'))
-        except (OSError,http.client.HTTPException): raise TransientError('Provider connection failure') from None
-        except (ValueError,UnicodeError,ConfigError): raise PipelineError('Invalid provider JSON') from None
-        finally: conn.close()
+            return request_json(self.model.endpoint(),path,json.dumps(body,allow_nan=False).encode() if body is not None else None,headers,self.model.external,public_ip,deadline)
+        finally:
+            if owned: deadline.close()
+
+    async def _request_async(self,path,body=None):
+        from .provider_transport import request_async
+        return await request_async(self._request,self.timeout,path,body)
+
     async def discover(self):
-        r=await asyncio.to_thread(self._request,'/models')
+        r=await self._request_async('/models')
         try: return [x['id'] for x in r['data'] if isinstance(x.get('id'),str)]
         except (KeyError,TypeError,AttributeError): raise PipelineError('Invalid model discovery response') from None
     async def chat(self,messages,*,tools,schema,max_tokens):
@@ -148,7 +121,7 @@ class OpenAICompatible:
             if not self.model.tools: raise ConfigError('Tool capability disabled')
             payload['tools']=tools
         if schema and self.model.structured: payload['response_format']={'type':'json_schema','json_schema':{'name':'pipeline_output','schema':schema}}
-        r=await asyncio.to_thread(self._request,'/chat/completions',payload)
+        r=await self._request_async('/chat/completions',payload)
         try:
             msg=r['choices'][0]['message']; finish=r['choices'][0].get('finish_reason')
             if finish=='length': raise PipelineError('Model output truncated')
@@ -158,7 +131,7 @@ class OpenAICompatible:
 
     async def embed(self,texts):
         embedding_inputs(self.model,texts)
-        r=await asyncio.to_thread(self._request,'/embeddings',{'model':self.model.model,'input':texts})
+        r=await self._request_async('/embeddings',{'model':self.model.model,'input':texts})
         try:
             data=r['data']; indices=[x['index'] for x in data]
             if any(type(i) is not int for i in indices) or sorted(indices)!=list(range(len(texts))): raise ValueError
@@ -180,17 +153,17 @@ def checked_vectors(vectors,count):
 
 
 def cloud_identifier(name):
-    return bool(re.search(r'(^|[:/.-])cloud($|[:/.-])',name.lower()))
+    return 'cloud' in name.lower().translate(str.maketrans({c:' ' for c in ':/.-'})).split(' ')
 
 
 class OllamaNative(OpenAICompatible):
     """Ollama /api/chat and /api/tags. No implicit model pulls."""
     async def discover(self):
-        r=await asyncio.to_thread(self._request,'/api/tags')
+        r=await self._request_async('/api/tags')
         try: return [x['name'] for x in r['models'] if isinstance(x.get('name'),str)]
         except (KeyError,TypeError,AttributeError): raise PipelineError('Invalid Ollama tags response') from None
     async def installed(self):
-        r=await asyncio.to_thread(self._request,'/api/tags')
+        r=await self._request_async('/api/tags')
         if not isinstance(r,dict) or not isinstance(r.get('models'),list): raise PipelineError('Invalid Ollama inventory')
         return [x for x in r['models'] if isinstance(x,dict) and isinstance(x.get('name'),str) and not cloud_identifier(x['name']) and not x.get('remote_host') and not x.get('remote_model')]
     async def verify_local(self):
@@ -225,7 +198,7 @@ class OllamaNative(OpenAICompatible):
         if schema and self.model.structured and not tools: payload['format']=schema
         if self.model.thinking is not None: payload['think']=self.model.thinking
         if self.model.keep_alive_seconds is not None: payload['keep_alive']=self.model.keep_alive_seconds
-        r=await asyncio.to_thread(self._request,'/api/chat',payload)
+        r=await self._request_async('/api/chat',payload)
         if not isinstance(r,dict) or not isinstance(r.get('message'),dict) or r.get('done') is not True: raise PipelineError('Invalid Ollama response')
         if r.get('done_reason')=='length': raise PipelineError('Model output truncated')
         raw=r['message']; msg={'role':'assistant','content':raw.get('content')}
@@ -242,7 +215,7 @@ class OllamaNative(OpenAICompatible):
         return {'message':msg,'usage':{'prompt_tokens':r.get('prompt_eval_count'),'completion_tokens':r.get('eval_count')}}
     async def embed(self,texts):
         embedding_inputs(self.model,texts); await self.verify_local()
-        r=await asyncio.to_thread(self._request,'/api/embed',{'model':self.model.model,'input':texts,'truncate':False})
+        r=await self._request_async('/api/embed',{'model':self.model.model,'input':texts,'truncate':False})
         return checked_vectors(r.get('embeddings') if isinstance(r,dict) else None,len(texts))
 
 def make_provider(model,timeout=None):

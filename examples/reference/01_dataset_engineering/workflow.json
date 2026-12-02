@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "id": "dataset-engineering",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "data.csv"
+      }
+    },
+    {
+      "id": "clean",
+      "kind": "normalise",
+      "depends_on": [
+        "load"
+      ],
+      "config": {}
+    },
+    {
+      "id": "unique",
+      "kind": "deduplicate",
+      "depends_on": [
+        "clean"
+      ],
+      "config": {}
+    },
+    {
+      "id": "filter",
+      "kind": "filter",
+      "depends_on": [
+        "unique"
+      ],
+      "config": {
+        "field": "active",
+        "equals": "yes"
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "filter"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

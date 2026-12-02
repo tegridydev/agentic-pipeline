@@ -1,0 +1,192 @@
+{
+  "version": 2,
+  "id": "meeting-action-items",
+  "local_only": true,
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/meeting-action-items.jsonl"
+      }
+    },
+    {
+      "id": "check-input",
+      "kind": "validate",
+      "depends_on": [
+        "input"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "meeting_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000
+            }
+          },
+          "required": [
+            "meeting_id",
+            "text"
+          ],
+          "additionalProperties": true
+        }
+      }
+    },
+    {
+      "id": "model-input",
+      "kind": "select",
+      "depends_on": [
+        "check-input"
+      ],
+      "config": {
+        "fields": [
+          "meeting_id",
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "extract",
+      "kind": "agent",
+      "depends_on": [
+        "model-input"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Extract explicit facts relevant to the supplied task. Preserve names, identifiers, numbers, units and dates exactly when relevant. Distinguish stated information from inference. Omit unsupported facts or use schema-defined missing values. Copy meeting_id exactly. Extract up to five explicitly agreed future actions, not suggestions, completed tasks or discussion topics. Prefer consequential commitments if more than five are present. Describe each task as an actionable verb phrase. Copy named owners and stated deadlines verbatim; use empty strings if absent. Include a contiguous exact excerpt for each commitment. Deduplicate repeated commitments and return an empty actions array when none are agreed.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "meeting_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "actions": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "due_date": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "task",
+                  "owner",
+                  "due_date",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "meeting_id",
+            "actions"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 4,
+        "repairs": 1,
+        "tools": []
+      }
+    },
+    {
+      "id": "check-output",
+      "kind": "validate",
+      "depends_on": [
+        "extract"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "meeting_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "actions": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "due_date": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 128
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "task",
+                  "owner",
+                  "due_date",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "meeting_id",
+            "actions"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "check-output"
+      ],
+      "config": {
+        "path": "output/meeting-action-items.jsonl"
+      }
+    }
+  ]
+}

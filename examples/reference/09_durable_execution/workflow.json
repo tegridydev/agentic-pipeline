@@ -1,0 +1,42 @@
+{
+  "version": 2,
+  "id": "durable-execution",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "numbers.jsonl"
+      }
+    },
+    {
+      "id": "cast",
+      "kind": "cast",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "types": {
+          "n": "integer"
+        }
+      },
+      "batch_size": 2
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "cast"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

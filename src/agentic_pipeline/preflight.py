@@ -4,6 +4,7 @@ Freshness, known advisories, native policy and source heuristics are separate
 signals. No version lookup or scan is allowed to install or execute a package.
 """
 from __future__ import annotations
+from .validation_primitives import package_name
 import ast
 from datetime import datetime, timezone
 import json
@@ -18,6 +19,7 @@ from urllib.parse import quote
 
 from . import __version__
 from .audit import audit
+from .validation_primitives import version_tuple
 from .contracts import ConfigError, parse_json
 from .providers import NoRedirect
 from .setup import health
@@ -30,7 +32,7 @@ UV_FLOOR = '0.13.10'
 
 
 def _name(name):
-    return re.sub(r'[-_.]+','-',name).lower()
+    return package_name(name)
 
 
 def _read(path, limit=8*1024**2):
@@ -49,11 +51,12 @@ def inventory(checkout=CHECKOUT):
         {'name':'Python runtime graph', 'passed':project['project'].get('dependencies')==[] and not project['project'].get('optional-dependencies') and not project.get('dependency-groups')},
         {'name':'uv lock consistency', 'passed':len(packages)==1 and packages[0].get('name')=='agentic-pipeline' and packages[0].get('version')==project['project']['version']==__version__ and packages[0].get('source')=={'virtual':'.'} and not packages[0].get('dependencies') and not packages[0].get('optional-dependencies') and not packages[0].get('dev-dependencies')},
         {'name':'Frontend runtime graph', 'passed':not frontend.get('dependencies') and not frontend.get('optionalDependencies') and not frontend.get('peerDependencies')},
+        {'name':'Frontend release version', 'passed':frontend.get('version')==__version__},
     ]
     rows = [{'ecosystem':'PyPI','name':name,'version':version,'scope':'optional reviewed candidate'} for name,version in OPTIONAL.items()]
     direct = frontend.get('devDependencies',{})
     for name,version in direct.items():
-        pinned = isinstance(version,str) and bool(re.fullmatch(r'\d+\.\d+\.\d+',version))
+        pinned = version_tuple(version) is not None
         checks.append({'name':'Exact development pin: '+name,'passed':pinned})
         if pinned: rows.append({'ecosystem':'npm','name':name,'version':version,'scope':'development direct'})
     lock_path = checkout/'frontend/package-lock.json'
@@ -79,7 +82,7 @@ def inventory(checkout=CHECKOUT):
 def source_scan(checkout=CHECKOUT):
     """Small local AST heuristic, not SAST or proof of safety."""
     findings=[]; count=0
-    paths = list((checkout/'src/agentic_pipeline').glob('*.py'))
+    paths = list((checkout/'src/agentic_pipeline').rglob('*.py'))
     if (checkout/'agentic.py').is_file(): paths.append(checkout/'agentic.py')
     for path in sorted(paths):
         count+=1
@@ -133,8 +136,8 @@ def _uv_version():
     if not exe: return None
     try:
         out=subprocess.run([exe,'--version'],capture_output=True,text=True,timeout=5,check=True).stdout
-        match=re.match(r'^uv (\d+\.\d+\.\d+)(?:\s|$)',out)
-        return match.group(1) if match else 'unrecognised'
+        parts=out.split()
+        return parts[1] if len(parts)>=2 and parts[0]=='uv' and version_tuple(parts[1]) is not None else 'unrecognised'
     except (OSError,subprocess.SubprocessError): return 'unavailable'
 
 
@@ -168,9 +171,10 @@ def preflight(root, *, online=False, checkout=CHECKOUT):
         reviewed=OPTIONAL.get(_name(row['name']))
         if reviewed and row['version']!=reviewed:
             warnings.append(row['name']+' '+row['version']+' differs from reviewed candidate '+reviewed+'; check advisories and compatibility.')
-    if uv_version and (not re.fullmatch(r'\d+\.\d+\.\d+',uv_version) or tuple(map(int,uv_version.split('.')))<tuple(map(int,UV_FLOOR.split('.')))):
+    if uv_version and (version_tuple(uv_version) is None or version_tuple(uv_version)<version_tuple(UV_FLOOR)):
         warnings.append('Installed uv is below the reviewed floor or unrecognised. Direct Python launch remains available.')
     if manifest['npm_lock'].startswith(('missing','invalid')): warnings.append(manifest['npm_lock'])
+    if system['security_runtime'].get('review_due'): warnings.append('Native policy review is older than 30 days; review new advisories and vendor patches.')
     if not system['security_runtime']['meets_reviewed_floors']: warnings.append('Native runtime requires remediation or documented vendor review; use runtime-setup for an approved isolated interpreter.')
     if not online: warnings.append('Live advisories and latest versions were not queried.')
     if online and osv['status']!='queried': warnings.append('Live advisory query is incomplete; do not interpret an empty finding list as clean.')

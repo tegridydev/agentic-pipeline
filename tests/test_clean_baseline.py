@@ -20,8 +20,15 @@ def test_supported_cli_and_removed_interfaces():
         assert command in help_text
     for command in ('legacy-gui', 'tui', 'migrate'):
         assert command not in help_text
-    for module in ('gui', 'studio', 'tui'):
+    for module in ('gui', 'tui'):
         assert importlib.util.find_spec('agentic_pipeline.'+module) is None
+    # Studio is now an internal package, not the retired standalone interface.
+    spec = importlib.util.find_spec('agentic_pipeline.studio')
+    assert spec is not None and spec.submodule_search_locations is not None
+    from agentic_pipeline.studio.service import StudioService
+    from agentic_pipeline.web_api import StudioService as PublicStudioService
+    assert PublicStudioService is StudioService
+    assert importlib.util.find_spec('agentic_pipeline.studio.__main__') is None
 
 
 def test_current_workflow_schema_and_examples():

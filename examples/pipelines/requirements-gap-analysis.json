@@ -1,0 +1,315 @@
+{
+  "version": 2,
+  "id": "requirements-gap-analysis",
+  "local_only": true,
+  "cache": false,
+  "on_error": "stop",
+  "limits": {
+    "concurrency": 2,
+    "max_records": 1000,
+    "max_bytes": 33554432,
+    "timeout": 86400,
+    "model_requests": 6000,
+    "tool_calls": 0,
+    "context_chars": 64000,
+    "output_tokens": 1024,
+    "provider_concurrency": 1,
+    "total_records": 30000,
+    "total_bytes": 536870912,
+    "total_tokens": 0,
+    "total_retries": 0
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/requirements-gap-analysis.jsonl"
+      }
+    },
+    {
+      "id": "check-input",
+      "kind": "validate",
+      "depends_on": [
+        "input"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "requirement": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "implementation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000
+            },
+            "tests": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000
+            }
+          },
+          "required": [
+            "case_id",
+            "requirement",
+            "implementation",
+            "tests"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "project-a",
+      "kind": "select",
+      "depends_on": [
+        "check-input"
+      ],
+      "config": {
+        "fields": [
+          "case_id",
+          "requirement",
+          "implementation"
+        ]
+      }
+    },
+    {
+      "id": "implementation-review",
+      "kind": "agent",
+      "depends_on": [
+        "project-a"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: implementation-review. Evaluate the requirement against implementation evidence only. Copy case_id. Covered means all material conditions are explicitly supported; partial means some are supported; missing means supplied evidence shows a gap; unclear means the excerpt is insufficient to decide. Quote an exact implementation excerpt supporting covered or partial, or use empty if missing or unclear. Do not infer implementation from test claims or claim code execution.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "coverage": {
+              "type": "string",
+              "enum": [
+                "covered",
+                "partial",
+                "missing",
+                "unclear"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 400
+            }
+          },
+          "required": [
+            "case_id",
+            "coverage",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "project-b",
+      "kind": "select",
+      "depends_on": [
+        "check-input"
+      ],
+      "config": {
+        "fields": [
+          "case_id",
+          "requirement",
+          "tests"
+        ]
+      }
+    },
+    {
+      "id": "test-review",
+      "kind": "agent",
+      "depends_on": [
+        "project-b"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: test-review. Evaluate whether supplied test evidence covers the material requirement conditions, including relevant negative paths. Copy case_id. Covered means all material conditions are tested; partial means some; missing means evidence shows a gap; unclear means evidence is insufficient. Quote a contiguous test excerpt supporting covered or partial, or use empty if missing or unclear. Distinguish test presence from successful execution.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "coverage": {
+              "type": "string",
+              "enum": [
+                "covered",
+                "partial",
+                "missing",
+                "unclear"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 400
+            }
+          },
+          "required": [
+            "case_id",
+            "coverage",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "attach-a",
+      "kind": "join",
+      "depends_on": [
+        "check-input",
+        "implementation-review"
+      ],
+      "config": {
+        "left_key": "case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "flatten-a",
+      "kind": "flatten",
+      "depends_on": [
+        "attach-a"
+      ],
+      "config": {}
+    },
+    {
+      "id": "attach-b",
+      "kind": "join",
+      "depends_on": [
+        "flatten-a",
+        "test-review"
+      ],
+      "config": {
+        "left_key": "left.case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "flatten-b",
+      "kind": "flatten",
+      "depends_on": [
+        "attach-b"
+      ],
+      "config": {}
+    },
+    {
+      "id": "packet",
+      "kind": "rename",
+      "depends_on": [
+        "flatten-b"
+      ],
+      "config": {
+        "mapping": {
+          "left.left.case_id": "left.case_id"
+        }
+      }
+    },
+    {
+      "id": "prioritise",
+      "kind": "agent",
+      "depends_on": [
+        "packet"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: prioritise. Review the original requirement and both assessments in the flattened packet. Copy left.case_id. Mark gap if either review indicates partial or missing coverage; otherwise uncertain if either is unclear; otherwise covered. Recommend one concrete verification step addressing the highest-impact unverified condition. Preserve assessment limitations and do not claim reproduction or modify code.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "covered",
+                "gap",
+                "uncertain"
+              ]
+            },
+            "recommendation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            }
+          },
+          "required": [
+            "case_id",
+            "verdict",
+            "recommendation"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "candidate-report",
+      "kind": "join",
+      "depends_on": [
+        "packet",
+        "prioritise"
+      ],
+      "config": {
+        "left_key": "left.case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "candidate-report"
+      ],
+      "config": {
+        "path": "output/requirements-gap-analysis.jsonl"
+      }
+    }
+  ]
+}

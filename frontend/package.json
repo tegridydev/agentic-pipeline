@@ -1,1 +1,1 @@
-{"name":"pipeline-studio","version":"0.9.10","private":true,"type":"module","scripts":{"build":"tsc -p tsconfig.json"},"devDependencies":{"typescript":"7.0.2"}}
+{"name":"pipeline-studio","version":"0.11.4","private":true,"type":"module","scripts":{"build":"tsc -p tsconfig.json && python3 ../tools/build_styles.py"},"devDependencies":{"typescript":"7.0.2"}}

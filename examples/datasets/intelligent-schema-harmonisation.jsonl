@@ -1,0 +1,1 @@
+{"case_id": "S-001", "source_field": "client", "target_field": "name", "source_description": "Customer legal name as text", "target_description": "Customer legal name as text"}

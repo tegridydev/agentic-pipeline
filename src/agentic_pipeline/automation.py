@@ -1,6 +1,7 @@
 """Persistent local triggers. Claims are committed before execution; uncertain work is never replayed automatically."""
 from __future__ import annotations
-import asyncio, fnmatch, hashlib, time, uuid, re
+import asyncio, fnmatch, hashlib, time, uuid
+from .validation_primitives import utc_clock
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from .contracts import Pipeline, PipelineError, ConfigError, canonical, parse_json, ident, integer
@@ -48,7 +49,7 @@ class Automations:
         if mode=='interval':
             integer(minutes,'interval minutes',1,10080); trigger={'mode':mode,'seconds':minutes*60}; baseline={}
         elif mode in ('daily','weekly'):
-            if not isinstance(at,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',at): raise ConfigError('Use UTC time HH:MM')
+            if not utc_clock(at): raise ConfigError('Use UTC time HH:MM')
             if mode=='weekly' and (not isinstance(days,list) or not days or any(type(d) is not int or not 0<=d<=6 for d in days)): raise ConfigError('Select weekdays 0–6 (Monday–Sunday)')
             trigger={'mode':mode,'at':at,'days':sorted(set(days)) if mode=='weekly' else []}; baseline={}
         elif mode in ('folder','modified'):
@@ -59,7 +60,7 @@ class Automations:
         else: raise ConfigError('Unknown trigger')
         # A folder binding can be validated only when an actual file exists. All other checks run at dispatch.
         if mode in ('interval','daily','weekly'):
-            from .cli import models
+            from .application import models
             e=Engine(self.root,models(self.root))
             try: e.validate(p)
             finally: e.close()
@@ -81,15 +82,20 @@ class Automations:
         return Pipeline.parse(raw)
     def tick(self,now=None,stop=None):
         """Run at most one dispatch per enabled job per poll. A single worker owns a workspace."""
-        now=time.time() if now is None else now
-        lock=hashlib.md5(b'agentic-pipeline-automation-worker',usedforsecurity=False).hexdigest()
+        fixed_now=now
+        lock=hashlib.sha256(b'agentic-pipeline-automation-worker').hexdigest()[:32]
         with self.store.ownership(lock):
             with self.db:
+                # The dispatch claim survives a crash. Surface it on the job as well
+                # as the attempt; never replay an uncertain external operation.
+                self.db.execute("UPDATE automations SET last_status='interrupted' WHERE id IN (SELECT job FROM automation_attempts WHERE status='running')")
                 self.db.execute("UPDATE automation_attempts SET status='interrupted' WHERE status='running'")
             for job in self.db.execute('SELECT * FROM automations WHERE enabled=1 ORDER BY id').fetchall():
                 if stop is not None and stop.is_set(): break
-                name=job['id']; t=parse_json(job['trigger']); source=None
+                now=time.time() if fixed_now is None else fixed_now
+                name=job['id']; source=None
                 try:
+                    t=parse_json(job['trigger'])
                     if t['mode'] in ('interval','daily','weekly'):
                         if now<job['due']: continue
                     else:
@@ -108,7 +114,7 @@ class Automations:
                         if source: self.db.execute('UPDATE automation_files SET seen=1 WHERE job=? AND path=?',(name,source))
                         else: self.db.execute('UPDATE automations SET due=? WHERE id=?',(next_due(t,now),name))
                         self.db.execute('INSERT INTO automation_attempts VALUES(?,?,?,?,?,NULL)',(attempt,name,source,now,'running'))
-                    from .cli import models
+                    from .application import models
                     e=None
                     try:
                         e=Engine(self.root,models(self.root))
@@ -118,14 +124,14 @@ class Automations:
                     finally:
                         if e: e.close()
                     with self.db: self.db.execute('UPDATE automation_attempts SET status=?,run=? WHERE id=?',(status,rid,attempt))
-                except (PipelineError,OSError,ValueError,TypeError,KeyError) as exc: status='failed: '+type(exc).__name__
+                except Exception as exc: status='failed: '+type(exc).__name__
                 with self.db: self.db.execute('UPDATE automations SET last_status=? WHERE id=?',(status,name))
 
 def worker(root,stop=None,poll=5):
     import threading
     stop=stop or threading.Event(); a=Automations(root)
     try:
-        with a.store.ownership(hashlib.md5(b'agentic-pipeline-automation-service',usedforsecurity=False).hexdigest()):
+        with a.store.ownership(hashlib.sha256(b'agentic-pipeline-automation-service').hexdigest()[:32]):
             while not stop.is_set():
                 a.tick(stop=stop); stop.wait(poll)
     finally: a.close()

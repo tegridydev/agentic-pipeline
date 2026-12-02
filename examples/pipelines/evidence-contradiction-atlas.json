@@ -1,0 +1,313 @@
+{
+  "version": 2,
+  "id": "evidence-contradiction-atlas",
+  "local_only": true,
+  "cache": false,
+  "on_error": "stop",
+  "limits": {
+    "concurrency": 2,
+    "max_records": 1000,
+    "max_bytes": 33554432,
+    "timeout": 86400,
+    "model_requests": 6000,
+    "tool_calls": 0,
+    "context_chars": 64000,
+    "output_tokens": 1024,
+    "provider_concurrency": 1,
+    "total_records": 30000,
+    "total_bytes": 536870912,
+    "total_tokens": 0,
+    "total_retries": 0
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/evidence-contradiction-atlas.jsonl"
+      }
+    },
+    {
+      "id": "check-input",
+      "kind": "validate",
+      "depends_on": [
+        "input"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "source_a": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000
+            },
+            "source_b": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000
+            }
+          },
+          "required": [
+            "case_id",
+            "question",
+            "source_a",
+            "source_b"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "project-a",
+      "kind": "select",
+      "depends_on": [
+        "check-input"
+      ],
+      "config": {
+        "fields": [
+          "case_id",
+          "question",
+          "source_a"
+        ]
+      }
+    },
+    {
+      "id": "extract-a",
+      "kind": "agent",
+      "depends_on": [
+        "project-a"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: extract-a. Evaluate the proposition in question against source_a only. Copy case_id. Choose supports only for evidence entailing the proposition, opposes for evidence contradicting it, unclear when qualifiers, scope or missing context prevent a decision. Copy a contiguous verbatim excerpt from source_a supporting the stance. Do not treat silence as opposition or use external knowledge. Use an empty quote only for unclear.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "stance": {
+              "type": "string",
+              "enum": [
+                "supports",
+                "opposes",
+                "unclear"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 400
+            }
+          },
+          "required": [
+            "case_id",
+            "stance",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "project-b",
+      "kind": "select",
+      "depends_on": [
+        "check-input"
+      ],
+      "config": {
+        "fields": [
+          "case_id",
+          "question",
+          "source_b"
+        ]
+      }
+    },
+    {
+      "id": "extract-b",
+      "kind": "agent",
+      "depends_on": [
+        "project-b"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: extract-b. Evaluate the proposition in question against source_b only. Copy case_id. Choose supports only for evidence entailing the proposition, opposes for evidence contradicting it, unclear when qualifiers, scope or missing context prevent a decision. Copy a contiguous verbatim excerpt from source_b supporting the stance. Do not treat silence as opposition or use external knowledge. Use an empty quote only for unclear.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "stance": {
+              "type": "string",
+              "enum": [
+                "supports",
+                "opposes",
+                "unclear"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 400
+            }
+          },
+          "required": [
+            "case_id",
+            "stance",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "attach-a",
+      "kind": "join",
+      "depends_on": [
+        "check-input",
+        "extract-a"
+      ],
+      "config": {
+        "left_key": "case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "flatten-a",
+      "kind": "flatten",
+      "depends_on": [
+        "attach-a"
+      ],
+      "config": {}
+    },
+    {
+      "id": "attach-b",
+      "kind": "join",
+      "depends_on": [
+        "flatten-a",
+        "extract-b"
+      ],
+      "config": {
+        "left_key": "left.case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "flatten-b",
+      "kind": "flatten",
+      "depends_on": [
+        "attach-b"
+      ],
+      "config": {}
+    },
+    {
+      "id": "packet",
+      "kind": "rename",
+      "depends_on": [
+        "flatten-b"
+      ],
+      "config": {
+        "mapping": {
+          "left.left.case_id": "left.case_id"
+        }
+      }
+    },
+    {
+      "id": "compare",
+      "kind": "agent",
+      "depends_on": [
+        "packet"
+      ],
+      "config": {
+        "model": "local-primary",
+        "objective": "Role: compare. Compare both extracted stances against the original sources in the flattened packet. Copy left.case_id. If either stance is unclear, return insufficient; if both clear stances agree, return agreement; if one supports and the other opposes, return conflict. Explain the relevant proposition, supporting evidence and scope or timing differences without deciding which source is true. Flag an unsupported upstream assessment in the explanation rather than invent evidence.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "agreement",
+                "conflict",
+                "insufficient"
+              ]
+            },
+            "explanation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            }
+          },
+          "required": [
+            "case_id",
+            "verdict",
+            "explanation"
+          ],
+          "additionalProperties": false
+        },
+        "iterations": 2,
+        "repairs": 1,
+        "tools": []
+      },
+      "timeout": 86400
+    },
+    {
+      "id": "candidate-report",
+      "kind": "join",
+      "depends_on": [
+        "packet",
+        "compare"
+      ],
+      "config": {
+        "left_key": "left.case_id",
+        "right_key": "case_id",
+        "mode": "left",
+        "max_right_records": 1000
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "candidate-report"
+      ],
+      "config": {
+        "path": "output/evidence-contradiction-atlas.jsonl"
+      }
+    }
+  ]
+}

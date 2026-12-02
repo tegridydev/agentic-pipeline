@@ -44,3 +44,19 @@ Thumbs.db
 
 # Approved local Python runtime
 /.agentic-runtime/
+
+# Generated release packages and local verification receipts
+/RELEASE-MANIFEST.json
+/agentic-pipeline-*.zip
+/agentic-pipeline-*.zip.sha256
+/agentic-pipeline-*-verification.json
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.bak
+.npmrc
+.pypirc
+.netrc

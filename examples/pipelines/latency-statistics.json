@@ -1,0 +1,70 @@
+{
+  "version": 2,
+  "id": "latency-statistics",
+  "local_only": true,
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/latency-statistics.jsonl"
+      }
+    },
+    {
+      "id": "check",
+      "kind": "validate",
+      "depends_on": [
+        "input"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "latency_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "latency_ms"
+          ],
+          "additionalProperties": true
+        }
+      }
+    },
+    {
+      "id": "latency",
+      "kind": "select",
+      "depends_on": [
+        "check"
+      ],
+      "config": {
+        "fields": [
+          "latency_ms"
+        ]
+      }
+    },
+    {
+      "id": "statistics",
+      "kind": "statistics",
+      "depends_on": [
+        "latency"
+      ],
+      "config": {
+        "field": "latency_ms",
+        "max_items": 100000
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "statistics"
+      ],
+      "config": {
+        "path": "output/latency-statistics.jsonl"
+      }
+    }
+  ]
+}

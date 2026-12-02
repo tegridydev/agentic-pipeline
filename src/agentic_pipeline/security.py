@@ -1,14 +1,15 @@
 """Workspace boundary. Trusted local configuration; no model-driven paths or URLs."""
 from pathlib import Path
 from .contracts import Denied
-import os, stat, re
+import os, stat
+from .validation_primitives import reserved_path_component, signed_number
 
 SENSITIVE={'.venv','venv','node_modules','__pycache__','.pytest_cache','.agentic-runtime','.env','.ssh','.aws','.git','.pipeline','id_rsa','id_ed25519','credentials','secrets','.envrc','.npmrc','.netrc','.pypirc','.git-credentials','.gitconfig','.docker','.kube','.gnupg','.azure','.gcloud','.config','.password-store','credentials.json','secrets.json','service-account.json','.git-credential','.pypi-token','.sops','.vault-token','.terraformrc','terraform.tfstate','terraform.tfstate.backup','.terraform','.dockerconfigjson','auth.json'}
 def safe_path(root: Path, value: str, *, write=False) -> Path:
     if not isinstance(value,str) or not value or '\x00' in value: raise Denied('Invalid path')
-    if any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in value) or any(c in value for c in '\\:<>|?*"'): raise Denied('Unsafe path characters; use forward slashes')
+    if any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in value) or any(c in value for c in '\\:<>|?*"'): raise Denied('Unsafe or non-portable path characters (including colon and backslash)')
     rel=Path(value)
-    if any(part.rstrip(' .')!=part or re.fullmatch(r'(?i)(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:\..*)?',part) for part in rel.parts): raise Denied('Reserved path component')
+    if any(part.rstrip(' .')!=part or reserved_path_component(part) for part in rel.parts): raise Denied('Reserved path component')
     if rel.is_absolute() or rel.drive or '..' in rel.parts: raise Denied('Path must be workspace-relative')
     if any(p.lower() in SENSITIVE or p.lower().startswith('.env.') or p.lower().endswith(('.pem','.key','.p12','.pfx','.kdbx','.jks','.keystore','.ppk','.tfstate','.tfvars')) for p in rel.parts): raise Denied('Sensitive path blocked')
     if not rel.parts: raise Denied('File path required')
@@ -31,6 +32,10 @@ def csv_safe(value):
         start=0
         while start<len(probe) and (probe[start].isspace() or unicodedata.category(probe[start]) in ('Cc','Cf')): start+=1
         probe=probe[start:]
+        # Plain signed ASCII numbers and a lone sign are not formulas. Do not
+        # exempt strings whose normalised form differs (controls/confusables).
+        if value == probe and (signed_number(value) or value in ('-', '+')):
+            return value
         if probe.startswith(('=','+','-','@')) or value.startswith(('\t','\r','\n')): return "'"+value
     return value
 

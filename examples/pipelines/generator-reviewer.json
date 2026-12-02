@@ -26,7 +26,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Produce a report from the provided evidence.",
+        "objective": "Produce a useful, concise report from supplied evidence. Lead with the main finding, then organise supporting details, caveats and practical next steps. Separate established facts from candidate recommendations and do not invent sources, results or completed actions.",
         "schema": {
           "type": "object",
           "properties": {
@@ -83,7 +83,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Identify unsupported claims and inconsistencies.",
+        "objective": "Inspect the supplied evidence and any candidate result independently. Identify material unsupported claims, contradictions, omissions and reasoning errors. For each issue, describe the evidence and a concrete correction or check. Do not criticise merely to fill space; acknowledge adequate evidence.",
         "schema": {
           "type": "object",
           "properties": {
@@ -141,7 +141,7 @@
       ],
       "config": {
         "model": "local-primary",
-        "objective": "Produce a report from the provided evidence. Revise the draft in light of the critique and source evidence.",
+        "objective": "Produce a useful, concise report from supplied evidence. Lead with the main finding, then organise supporting details, caveats and practical next steps. Separate established facts from candidate recommendations and do not invent sources, results or completed actions. Revise only material issues substantiated by the critique and original evidence. Preserve correct details, resolve contradictions where possible and state unresolved limitations. Return the revised report, not a discussion of the editing process.",
         "schema": {
           "type": "object",
           "properties": {

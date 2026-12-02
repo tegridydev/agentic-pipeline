@@ -1,5 +1,6 @@
 """Bounded optional local memory and cache backends. Execution journal stays transactional."""
 from __future__ import annotations
+from .validation_primitives import word_tokens
 from typing import Protocol, Any
 from pathlib import Path
 from threading import RLock
@@ -40,11 +41,11 @@ _LOCK=RLock(); _RAM=OrderedDict(); _CACHE=OrderedDict()
 def lexical_rank(rows,query,limit=20):
     """Rank canonical JSON values identically across local and external stores."""
     integer(limit,'search limit',1,100)
-    terms=set(re.findall(r'\w+',query.casefold()))
+    terms=set(word_tokens(query.casefold()))
     if not terms: return []
     def scored():
         for key,raw in rows:
-            score=len(terms.intersection(re.findall(r'\w+',(key+' '+raw).casefold())))
+            score=len(terms.intersection(word_tokens((key+' '+raw).casefold())))
             if score: yield (-score,key,raw)
     return [{'key':key,'value':parse_json(raw),'score':-score} for score,key,raw in heapq.nsmallest(limit,scored())]
 
@@ -68,7 +69,7 @@ class LocalMemory:
             directory=self.store.home/'memory-json'; private_directory(directory)
             if directory.is_symlink(): raise PipelineError('Unsafe memory directory')
             path=directory/(scope+'.json')
-            with self.store.ownership(hashlib.md5(('memory:'+scope).encode(),usedforsecurity=False).hexdigest()):
+            with self.store.ownership(hashlib.sha256(('memory:'+scope).encode()).hexdigest()[:32]):
                 if path.is_symlink() or getattr(path,'is_junction',lambda:False)() or (path.exists() and (not path.is_file() or path.stat().st_nlink!=1 or path.stat().st_size>8*1024**2)): raise PipelineError('Unsafe memory file')
                 rows=parse_json(path.read_text()) if path.exists() else {}
                 result=fn(rows)

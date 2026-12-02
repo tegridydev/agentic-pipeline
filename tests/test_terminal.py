@@ -251,7 +251,8 @@ def test_custom_objective_reviews_proposal_without_execution(tmp_path,monkeypatc
             assert 'Remove duplicates' in messages[-1]['content']
             return {'message':{'content':json.dumps({'steps':[{'kind':'deduplicate','parents':[0],'objective':''}]})}}
     monkeypatch.setattr(providers,'make_provider',lambda model:Fixture())
-    answers(monkeypatch,'12','1','1','output/custom.jsonl','Remove duplicates','y','2','pipelines/custom.json')
+    from agentic_pipeline.templates import TEMPLATE_NAMES
+    answers(monkeypatch,str(len(TEMPLATE_NAMES)+1),'1','1','output/custom.jsonl','Remove duplicates','y','2','pipelines/custom.json')
     terminal.Session(tmp_path,terminal.Console(),{}).quick()
     assert (tmp_path/'pipelines/custom.json').is_file()
     assert not (tmp_path/'output/custom.jsonl').exists()
@@ -287,3 +288,14 @@ def test_saved_studio_workflow_is_usable_in_terminal(tmp_path,monkeypatch,capsys
     terminal.Session(tmp_path,terminal.Console(),{}).workflows()
     assert (tmp_path/'output/from-studio.jsonl').is_file()
     assert 'completed' in capsys.readouterr().out
+
+
+def test_specialised_quick_workflow_runs_without_model(tmp_path,monkeypatch):
+    from agentic_pipeline.templates import TEMPLATE_NAMES
+    initialise(tmp_path)
+    (tmp_path/'input/latency.jsonl').write_text('{"latency_ms":10}\n{"latency_ms":20}\n')
+    choice=str(TEMPLATE_NAMES.index('latency-statistics')+1)
+    answers(monkeypatch,choice,'1','output/latency.jsonl','1')
+    terminal.Session(tmp_path,terminal.Console(),{}).quick()
+    result=json.loads((tmp_path/'output/latency.jsonl').read_text())
+    assert result['count']==2 and result['median']==15

@@ -1,0 +1,88 @@
+{
+  "version": 2,
+  "id": "small-model-orchestration",
+  "local_only": true,
+  "cache": false,
+  "limits": {
+    "concurrency": 1
+  },
+  "nodes": [
+    {
+      "id": "load",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "orders.jsonl"
+      }
+    },
+    {
+      "id": "select",
+      "kind": "select",
+      "depends_on": [
+        "load"
+      ],
+      "config": {
+        "fields": [
+          "reference"
+        ]
+      }
+    },
+    {
+      "id": "extract",
+      "kind": "agent",
+      "depends_on": [
+        "select"
+      ],
+      "config": {
+        "model": "reference-fixture",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reference"
+          ],
+          "additionalProperties": false
+        },
+        "objective": "Copy only the reference field exactly; do not change case, punctuation or digits.",
+        "iterations": 3,
+        "repairs": 1,
+        "tools": []
+      }
+    },
+    {
+      "id": "check",
+      "kind": "validate",
+      "depends_on": [
+        "extract"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reference"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "check"
+      ],
+      "config": {
+        "path": "output/result.jsonl"
+      }
+    }
+  ]
+}

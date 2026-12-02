@@ -1,0 +1,96 @@
+{
+  "version": 2,
+  "id": "event-severity-summary",
+  "local_only": true,
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "depends_on": [],
+      "config": {
+        "path": "examples/datasets/event-severity-summary.jsonl"
+      }
+    },
+    {
+      "id": "normalise",
+      "kind": "normalise",
+      "depends_on": [
+        "input"
+      ],
+      "config": {}
+    },
+    {
+      "id": "check",
+      "kind": "validate",
+      "depends_on": [
+        "normalise"
+      ],
+      "config": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "severity": {
+              "type": "string",
+              "enum": [
+                "TRACE",
+                "DEBUG",
+                "INFO",
+                "WARN",
+                "ERROR",
+                "FATAL"
+              ]
+            }
+          },
+          "required": [
+            "severity"
+          ],
+          "additionalProperties": true
+        }
+      }
+    },
+    {
+      "id": "severity",
+      "kind": "select",
+      "depends_on": [
+        "check"
+      ],
+      "config": {
+        "fields": [
+          "severity"
+        ]
+      }
+    },
+    {
+      "id": "counts",
+      "kind": "group",
+      "depends_on": [
+        "severity"
+      ],
+      "config": {
+        "field": "severity",
+        "max_items": 100000
+      }
+    },
+    {
+      "id": "rank",
+      "kind": "sort",
+      "depends_on": [
+        "counts"
+      ],
+      "config": {
+        "field": "count",
+        "descending": true
+      }
+    },
+    {
+      "id": "export",
+      "kind": "output",
+      "depends_on": [
+        "rank"
+      ],
+      "config": {
+        "path": "output/event-severity-summary.jsonl"
+      }
+    }
+  ]
+}

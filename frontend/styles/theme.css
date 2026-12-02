@@ -1,0 +1,19 @@
+/* Catppuccin Studio — local, compact, Home Assistant-inspired dashboard.
+   Semantic surface roles, native controls and no remote fonts/assets. */
+:root {
+  color-scheme: dark;
+  --base:#1e1e2e; --mantle:#181825; --crust:#11111b;
+  --surface:#313244; --overlay:#45475a; --text:#cdd6f4; --muted:#a6adc8;
+  --accent:#cba6f7; --blue:#89b4fa; --green:#a6e3a1; --red:#f38ba8;
+  --peach:#fab387; --teal:#94e2d5; --yellow:#f9e2af;
+  --page-bg:var(--mantle); --card:color-mix(in srgb,var(--base) 78%,var(--surface));
+  --inset:color-mix(in srgb,var(--base) 70%,var(--mantle));
+  --border:color-mix(in srgb,var(--surface) 76%,var(--muted));
+  --subtle-border:color-mix(in srgb,var(--surface) 70%,var(--base));
+  --accent-soft:color-mix(in srgb,var(--accent) 17%,var(--card));
+  --on-accent:#181825; --rail:184px; --header:48px; --radius:10px;
+  font:13px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.light {color-scheme:light;--base:#eff1f5;--mantle:#e6e9ef;--crust:#dce0e8;--surface:#ccd0da;--overlay:#9ca0b0;--text:#4c4f69;--muted:#5c5f77;--accent:#8839ef;--blue:#1e66f5;--green:#287a1c;--red:#c20c34;--peach:#af4600;--teal:#147b7d;--yellow:#916000;--on-accent:#fff;--card:var(--base)}
+.macchiato {--base:#24273a;--mantle:#1e2030;--crust:#181926;--surface:#363a4f;--overlay:#494d64;--text:#cad3f5;--muted:#a5adcb;--accent:#c6a0f6;--blue:#8aadf4;--green:#a6da95;--red:#ed8796;--peach:#f5a97f;--teal:#8bd5ca;--yellow:#eed49f}
+.frappe {--base:#303446;--mantle:#292c3c;--crust:#232634;--surface:#414559;--overlay:#51576d;--text:#c6d0f5;--muted:#a5adce;--accent:#ca9ee6;--blue:#8caaee;--green:#a6d189;--red:#e78284;--peach:#ef9f76;--teal:#81c8be;--yellow:#e5c890}

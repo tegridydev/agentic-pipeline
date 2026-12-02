@@ -25,7 +25,7 @@ Studio is a local application, not a marketing website. The layout draws on the 
 
 ## Implementation
 
-`src/agentic_pipeline/web/index.html` defines the application shell; `style.css` is the central semantic design system. `frontend/src/app.ts` owns navigation, view composition, control helpers and local SVG icons. `frontend/src/graph.ts` retains typed connection and adjacency logic. The shipped `app.js` and `graph.js` are built from TypeScript. All graph geometry remains consistent with the editor's existing port coordinates.
+`src/agentic_pipeline/web/index.html` defines the application shell. `frontend/src/app.ts` initialises the application; `core/` owns transport, navigation, shared state and polling, `components/` owns controls, `views/` owns seven resource views, and `studio/` owns the editor composition, toolbar, library, canvas, inspector and draft history. `graph.ts` retains typed connection and adjacency logic. CSS sources in `frontend/styles/` are concatenated in a fixed cascade order by `tools/build_styles.py`; the generated `web/style.css` is byte-identical to the previous release. Native ES modules are served through a fixed asset allowlist and verified against `frontend/assets-manifest.json`. No bundler or framework is required.
 
 The redesign retains the current API routes, input validation, security policy, workflows, journal schema, and storage/provider contracts. Navigation display names changed from Home to Overview and Connections to Local AI. No new third-party runtime dependency is required.
 
@@ -37,10 +37,22 @@ A developer-provided Chromium executable and Playwright can run the isolated off
 python frontend/tests/browser_smoke.py --chromium /path/to/chromium --screenshots /path/to/screenshots
 ```
 
-The fixture loads the actual bundled HTML/CSS/JavaScript and uses an isolated temporary workspace and direct backend service bridge. No network or real model is used. It checks DOM rendering and interactions independently of the transport. It does not verify browser HTTP authentication, CSP, OS/browser compatibility, live model installation or production deployment. Normal user launches still require a supported patched runtime.
+The default fixture executes the shipped ES modules in an isolated browser document, using a test-only import map and a direct backend service bridge. It checks DOM rendering and interactions independently of HTTP. It does not certify HTTP authentication, CSP, OS/browser compatibility or production deployment.
+
+For actual local HTTP and browser CSP interaction on an authorised developer machine:
+
+```sh
+python frontend/tests/browser_smoke.py --chromium /path/to/chromium --live
+```
+
+The live mode uses the real loopback server with a temporary workspace and blocks other browser requests. Neither mode downloads models. Normal user launches still require a supported patched runtime.
 
 See the [screenshot gallery](screenshots.md) for actual desktop and mobile renders.
 
 ## Local operation
 
 Studio is available only on the local computer. Saved JSON and TOML definitions in the top level of `pipelines/` appear on Overview alongside Studio documents. Opening a plain definition validates it and creates a visual layout without changing the source file. Closing Studio stops new automation claims and lets active work finish before disposing the managed runtime.
+
+## Intelligence objectives
+
+The existing objective selector now includes ten domain workflows. Choose a prepared JSONL workspace file, local structured-output model and JSONL output. The existing graph editor remains unchanged. Run the separate audit and report helper after execution; Studio does not display a semantic approval status or domain-specific dashboard. See [intelligence](intelligence.md).
