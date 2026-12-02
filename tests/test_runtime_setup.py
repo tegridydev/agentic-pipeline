@@ -136,17 +136,26 @@ def test_runtime_cache_excluded_from_ingestion(tmp_path):
 
 
 def test_freshness_matches_not_version_order(monkeypatch):
+    responses = {
+        'https://pypi.org/pypi/psycopg/json': {'info': {'version': '3.3.9'}},
+        'https://registry.npmjs.org/typescript/latest': {'version': '7.1.0'},
+        'https://api.github.com/repos/astral-sh/uv/releases/latest': {'tag_name': '0.13.10'},
+        'https://api.github.com/repos/ollama/ollama/releases/latest': {'tag_name': 'v0.40.19'},
+        'https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest': {'tag_name': '20261201'},
+    }
+    seen = []
+
     def reply(url):
-        if 'pypi.org' in url: return {'info':{'version':'3.3.9'}}
-        if 'npmjs.org' in url: return {'version':'7.1.0'}
-        if 'astral-sh/uv' in url: return {'tag_name':'0.13.10'}
-        if 'ollama' in url: return {'tag_name':'v0.40.19'}
-        return {'tag_name':'20261201'}
+        # Match the full endpoint; a lookalike host or unexpected path must fail.
+        assert url in responses, f'Unexpected freshness endpoint: {url!r}'
+        seen.append(url)
+        return responses[url]
     monkeypatch.setattr(p,'_json',reply)
     rows=p.freshness([{'ecosystem':'PyPI','name':'psycopg','version':'3.3.9','scope':'optional reviewed candidate'}, {'ecosystem':'npm','name':'typescript','version':'7.0.2','scope':'development direct'}],'0.10.0')
     assert rows[0]['status']=='matches published latest'
     assert rows[1]['status'].startswith('different')
     assert any(r['name']=='Python standalone build pin' and r['status']=='matches published latest' for r in rows)
+    assert sorted(seen) == sorted(responses)
 
 
 def test_actual_child_interpreter_probe():
